@@ -8,6 +8,7 @@
 2. [Mac 虚拟机、浏览器和屏幕共享](docs/virtual-browser.md)
 3. [无凭据网络出口与断线验收清单](docs/network-checklist.md)
 4. [Claude 账号、数据与 Claude Code 权限安全](docs/beginner-safety.md)
+5. [待实现：macOS 启动隔离虚拟机内 Claude Code 的需求与验收清单](docs/claude-code-launcher-requirements.md)
 
 这些章节用于指导人工操作；防火墙必须按实际环境设计并验证，不能直接套用或宣称绝对安全。
 
