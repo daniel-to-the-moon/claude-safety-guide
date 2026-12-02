@@ -38,6 +38,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # 允许 Claude 实现机器人开的 PR 触发评审；实现工作流仍只认仓库主人。
+          allowed_bots: 'claude[bot]'
           prompt: |
             Review pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}.
             Focus on correctness bugs in launcher/ code and tests, shell-injection and
