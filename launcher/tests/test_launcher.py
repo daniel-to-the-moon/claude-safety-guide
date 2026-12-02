@@ -23,6 +23,7 @@ TS_OK = json.dumps({'BackendState': 'Running',
 def base_config(known_hosts):
     return {'vm': 'example-vm', 'ssh_host': '192.0.2.2', 'ssh_user': 'example', 'ssh_port': 22,
             'expected_exit_ip': EXPECTED_EXIT, 'exit_node_ip': EXIT_NODE, 'known_hosts': known_hosts,
+            'identity_file': '/example/.lima/_config/user',
             'protection_unit': 'egress-guard.service', 'user_in_supported_region': True}
 
 
@@ -134,7 +135,7 @@ class ConfigurationTests(Base):
     def test_injection_attempts_are_rejected(self):
         bad = {
             'vm': 'vm;rm -rf ~', 'ssh_user': 'root$(id)', 'ssh_host': 'example.com',
-            'protection_unit': 'x.service; reboot', 'known_hosts': 'relative/path',
+            'protection_unit': 'x.service; reboot', 'known_hosts': 'relative/path', 'identity_file': '~/.lima/x',
             'expected_exit_ip': '10.0.0.1', 'exit_node_ip': '100.64.0.1%eth0', 'ssh_port': '22',
         }
         for key, value in bad.items():
@@ -181,6 +182,8 @@ class PreflightTests(Base):
         self.assertIn('-F', argv)
         self.assertEqual(argv[argv.index('-F') + 1], '/dev/null')
         self.assertIn('ForwardAgent=no', argv)
+        self.assertIn('IdentityFile=/example/.lima/_config/user', argv)
+        self.assertIn('IdentitiesOnly=yes', argv)
         self.assertIn('-tt', argv)
         self.assertEqual(argv[-2:], ['192.0.2.2', launcher.REMOTE_SESSION])
 
@@ -270,7 +273,21 @@ class PreflightTests(Base):
         self.assertBlockedAt('ipv4-exit', {'api.ipify.org': (0, '<html>captive portal</html>')})
 
     def test_ipv6_egress_present(self):
-        self.assertBlockedAt('ipv6-exit', {'api6.ipify.org': (0, '2001:db8::1\n')})
+        self.assertBlockedAt('ipv6-exit', {'api6.ipify.org': (0, '2001:db8::1')})
+
+    def test_ipv6_connected_but_later_error_is_not_blocked(self):
+        # e.g. curl 60 (TLS) or 22 (HTTP error) after an IPv6 connection was made
+        for code in (60, 22, 28):
+            self.assertBlockedAt('ipv6-exit', {'api6.ipify.org': (code, '2001:db8::1')})
+
+    def test_ipv6_inconclusive_failures_block(self):
+        for code in (6, 35, 60, 255, 127):
+            out, _ = self.assertBlockedAt('ipv6-exit', {'api6.ipify.org': (code, '')})
+            self.assertIn('状态未知', out)
+
+    def test_ipv6_connect_timeout_counts_as_blocked(self):
+        code, out, execs, _ = self.run_main('check', {'api6.ipify.org': (28, '')})
+        self.assertEqual(code, 0, out)
 
     def test_claude_missing_in_vm(self):
         self.assertBlockedAt('claude', {'command -v claude': (1, '')})

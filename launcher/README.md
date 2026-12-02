@@ -17,7 +17,7 @@
 | protection | 配置的 systemd 保护服务为 active | 阻止；这只是自报状态 |
 | tailscale | Tailscale 运行中，选中的出口节点在线且是预期节点 | 阻止 |
 | ipv4-exit | 两个独立查询服务返回的 IPv4 出口都等于预期地址 | 阻止；不打印实际地址 |
-| ipv6-exit | VM 内 IPv6 查询失败（视为已阻断） | 阻止 |
+| ipv6-exit | VM 内 IPv6 连接无法建立（curl 7/28 且没有连上任何对端） | 阻止；DNS、TLS、HTTP 或 SSH 错误等无法判断的结果同样阻止 |
 | claude | VM 内能找到官方 `claude` | 阻止 |
 
 所有远程命令都是代码里的常量，配置值不会拼进远程命令。宿主上永远不会执行 `claude`。
@@ -35,12 +35,14 @@
   "expected_exit_ip": "<预期公网 IPv4 字面量>",
   "exit_node_ip": "100.64.0.1",
   "known_hosts": "/Users/<你>/.config/claude-vm-launcher/known_hosts",
+  "identity_file": "/Users/<你>/.lima/_config/user",
   "protection_unit": "egress-guard.service",
   "user_in_supported_region": true
 }
 ```
 
 - `ssh_host`、`exit_node_ip`、`expected_exit_ip` 只接受 IP 字面量，不做 DNS 解析；`expected_exit_ip` 必须是公网 IPv4。
+- `identity_file` 是登录 VM 用的私钥路径。Lima 默认把自己的密钥放在 `~/.lima/_config/user`；启动器只用这一把（`IdentitiesOnly=yes`），不读取 ssh-agent 或 `~/.ssh/config`。
 - `protection_unit` 是 VM 内实现默认阻断的 systemd 服务名，由你自行建立和验证。
 - `user_in_supported_region` 必须是 `true`，表示你确认上面的使用前提。
 
@@ -68,7 +70,7 @@ python3 -m unittest discover -s tests -v                              # 单元�
 
 ## 测试覆盖与未覆盖
 
-单元测试用假命令执行器覆盖：配置缺失、FIFO、重复字段、注入字符串、缺少地区确认；known_hosts 缺失、权限过宽、无条目；VM 不存在、停止、输出异常、`limactl` 未安装；SSH 失败与超时；存在共享挂载；保护服务未运行；Tailscale 停止、未选出口、出口离线、出口不符、输出异常；IPv4 出口不符、查询失败、返回非 IP；IPv6 有出口；VM 内无 Claude Code；意外异常。每种情况都断言没有发起启动。
+单元测试用假命令执行器覆盖：配置缺失、FIFO、重复字段、注入字符串、缺少地区确认；known_hosts 缺失、权限过宽、无条目；VM 不存在、停止、输出异常、`limactl` 未安装；SSH 失败与超时；存在共享挂载；保护服务未运行；Tailscale 停止、未选出口、出口离线、出口不符、输出异常；IPv4 出口不符、查询失败、返回非 IP；IPv6 有出口、连上后报错、结果无法判断；VM 内无 Claude Code；意外异常。每种情况都断言没有发起启动。
 
 **未覆盖**：真实 Lima VM、真实 SSH 和 Tailscale、DNS 泄漏、断线不回落、预检与连接之间的网络变化（TOCTOU）、真实 Claude 登录与请求。这些属于阶段 3（隔离集成测试）和阶段 4（经授权的真实环境实测）。
 

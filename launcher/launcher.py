@@ -23,7 +23,7 @@ REGION_NOTICE = ('前提：使用者本人实际位于 Claude 支持地区。本
 
 CONFIG_KEYS = {
     'vm', 'ssh_host', 'ssh_user', 'ssh_port', 'expected_exit_ip', 'exit_node_ip',
-    'known_hosts', 'protection_unit', 'user_in_supported_region',
+    'known_hosts', 'identity_file', 'protection_unit', 'user_in_supported_region',
 }
 
 # Fixed, independent IPv4 echo services. Both must agree with the expected address.
@@ -82,9 +82,10 @@ def valid_config(data):
         return False
     if type(data['ssh_port']) is not int or not 1 <= data['ssh_port'] <= 65535:
         return False
-    path = data['known_hosts']
-    if not isinstance(path, str) or not path or '\x00' in path or '\n' in path or not os.path.isabs(path):
-        return False
+    for key in ('known_hosts', 'identity_file'):
+        path = data[key]
+        if not isinstance(path, str) or not path or '\x00' in path or '\n' in path or not os.path.isabs(path):
+            return False
     try:
         for key in ('ssh_host', 'exit_node_ip', 'expected_exit_ip'):
             if not isinstance(data[key], str) or '%' in data[key]:
@@ -128,6 +129,8 @@ def ssh_argv(config, remote, tty=False):
         '-o', 'StrictHostKeyChecking=yes',
         '-o', 'UserKnownHostsFile=' + config['known_hosts'],
         '-o', 'GlobalKnownHostsFile=/dev/null',
+        '-o', 'IdentityFile=' + config['identity_file'],
+        '-o', 'IdentitiesOnly=yes',
         '-o', 'UpdateHostKeys=no',
         '-o', 'CheckHostIP=no',
         '-o', 'BatchMode=yes',
@@ -155,6 +158,13 @@ def known_hosts_lookup(config):
 def remote_curl(family, url):
     # Constant URL from this module; never from configuration.
     return 'curl -%d -sS --fail --proto =https --max-time 6 %s' % (family, url)
+
+
+# IPv6 probe: print only the peer address curl actually connected to.
+REMOTE_IPV6_PROBE = ("curl -6 -s -o /dev/null --proto =https --connect-timeout 4 --max-time 6 "
+                     "-w '%%{remote_ip}' %s" % IPV6_ECHO)
+# curl exit codes that mean no connection could be made: 7 couldn't connect, 28 timed out.
+IPV6_BLOCKED_CODES = (7, 28)
 
 
 # ---------------------------------------------------------------- checks
@@ -268,10 +278,14 @@ def check_ipv4_exit(config, run):
 
 
 def check_ipv6_blocked(config, run):
-    code, out = run(ssh_argv(config, remote_curl(6, IPV6_ECHO)))
-    if code == 0 and out.strip():
+    code, out = run(ssh_argv(config, REMOTE_IPV6_PROBE))
+    if out.strip():
+        # A peer address means an IPv6 connection was established, whatever happened afterwards.
         return Result('ipv6-exit', False, 'VM 存在 IPv6 出口；当前只支持 IPv4 出口，IPv6 必须被阻断')
-    return Result('ipv6-exit', True, 'IPv6 查询未成功（视为已阻断）')
+    if code in IPV6_BLOCKED_CODES:
+        return Result('ipv6-exit', True, 'IPv6 无法建立连接（视为已阻断）')
+    # DNS failure, TLS/HTTP errors, SSH failure (255) or anything else is inconclusive.
+    raise Unknown('IPv6 探测结果无法判断')
 
 
 def check_claude_in_vm(config, run):
