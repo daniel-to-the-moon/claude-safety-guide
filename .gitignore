@@ -1,2 +1,3 @@
 __pycache__/
 *.pyc
+# CI smoke test: confirms Claude review runs
