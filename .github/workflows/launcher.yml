@@ -1,0 +1,23 @@
+name: launcher
+on:
+  push:
+    paths: ['launcher/**', '.github/workflows/launcher.yml']
+  pull_request:
+    paths: ['launcher/**', '.github/workflows/launcher.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests (fake command runner; no VM, SSH or network)
+        working-directory: launcher
+        run: python3 -m unittest discover -s tests -v
+      - name: Syntax check .command entry
+        working-directory: launcher
+        if: runner.os == 'macOS'
+        run: zsh -n "Claude Code (VM).command"

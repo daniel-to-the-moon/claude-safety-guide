@@ -10,6 +10,10 @@
 
 示意：Mac 启动器 → 宿主终端 → SSH → 独立 Linux VM 内的官方 Claude Code → VM 内网络保护及 Tailscale 出口 → 授权的云节点 → Claude。
 
+## 使用前提
+
+使用者本人实际位于 [Claude 支持地区](https://www.anthropic.com/supported-countries)。固定出口和失败关闭用于稳定、审计和防止配置失误，不用于改变或隐藏实际所在地。启动器配置必须显式包含 `"user_in_supported_region": true`，每次启动都会打印这一前提；不满足前提时不要使用本工具。
+
 ## 明确不做
 
 - 不把订阅、Claude.ai OAuth、Cookie 或登录态转换成 API Key，不导出或中转订阅凭据；订阅与 Console API 认证和计费分开。
