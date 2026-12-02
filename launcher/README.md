@@ -1,34 +1,77 @@
-# Claude Code 隔离启动器：只读预检原型
+# Claude Code 隔离启动器（阶段 2：预检与失败关闭）
 
-**尚不可用于启动 Claude Code。** 本项目仅做本地 JSON 语法和部分字段检查；总是非零退出、禁止连接和启动。这是刻意的安全边界，不是运行期网络保护或完整预检。无需 Xcode，使用 Python 3.6+ 标准库。
+**状态：已有单元测试，尚未在真实 VM 上验证。** 启动器在宿主终端里运行一组只读预检，全部通过后用严格 SSH 连接 Lima VM，在 VM 内启动官方 Claude Code。任何一项失败、超时或状态未知都会阻止启动。预检是**启动时快照**，不是运行期强制保护；DNS、断线不回落和数据面默认阻断必须由 VM 内防火墙保证，并按 [验收清单](../docs/claude-code-launcher-requirements.md) 单独实测（阶段 3、4）。
 
-## 使用
+**使用前提：使用者本人实际位于 [Claude 支持地区](https://www.anthropic.com/supported-countries)。** 本工具不用于、也不能绕过服务条款或地区限制。
 
-在仓库之外创建本机私有 JSON 文件（权限建议 600），不要放秘密或真实地址进仓库。字段均必填，不能有额外字段或重复键：
+只需 macOS 自带的 `/usr/bin/python3`（3.6+ 标准库）、`ssh`、`ssh-keygen` 和 `limactl`。不需要 Xcode。
+
+## 预检顺序
+
+| 阶段 | 检查内容 | 不通过时 |
+| --- | --- | --- |
+| host-key | 启动器专用 known_hosts 存在、非他人可写、含该 VM 主机密钥 | 阻止；不会自动接受新密钥 |
+| vm | `limactl list --json` 中该 VM 唯一存在且为 Running | 阻止；**不会**自动启动 VM |
+| ssh | 严格 SSH（`-F /dev/null`、`StrictHostKeyChecking=yes`、`BatchMode`、无转发）能连上 | 阻止 |
+| mounts | VM 内没有 virtiofs/9p/sshfs/nfs/cifs 挂载 | 阻止；默认不共享宿主文件 |
+| protection | 配置的 systemd 保护服务为 active | 阻止；这只是自报状态 |
+| tailscale | Tailscale 运行中，选中的出口节点在线且是预期节点 | 阻止 |
+| ipv4-exit | 两个独立查询服务返回的 IPv4 出口都等于预期地址 | 阻止；不打印实际地址 |
+| ipv6-exit | VM 内 IPv6 查询失败（视为已阻断） | 阻止 |
+| claude | VM 内能找到官方 `claude` | 阻止 |
+
+所有远程命令都是代码里的常量，配置值不会拼进远程命令。宿主上永远不会执行 `claude`。
+
+## 配置
+
+在仓库之外创建本机私有配置 `~/.config/claude-vm-launcher/config.json`，权限 600。字段全部必填，不能有多余或重复字段。以下均为虚构示例值：
 
 ```json
 {
   "vm": "example-vm",
-  "ssh_host": "<VM管理IP字面量>",
-  "ssh_user": "<VM用户名>",
+  "ssh_host": "192.0.2.2",
+  "ssh_user": "example",
   "ssh_port": 22,
-  "expected_exit_ip": "<预期公网IP字面量>",
-  "exit_node_ip": "<Tailscale出口节点IP字面量>",
-  "known_hosts": "<已有known_hosts绝对路径>"
+  "expected_exit_ip": "<预期公网 IPv4 字面量>",
+  "exit_node_ip": "100.64.0.1",
+  "known_hosts": "/Users/<你>/.config/claude-vm-launcher/known_hosts",
+  "protection_unit": "egress-guard.service",
+  "user_in_supported_region": true
 }
 ```
 
-将尖括号内容替换为本地真实值（不保存密码、密钥、Cookie、令牌或 OAuth 链接）。IP 只接受字面量，不做 DNS 解析。运行：
+- `ssh_host`、`exit_node_ip`、`expected_exit_ip` 只接受 IP 字面量，不做 DNS 解析；`expected_exit_ip` 必须是公网 IPv4。
+- `protection_unit` 是 VM 内实现默认阻断的 systemd 服务名，由你自行建立和验证。
+- `user_in_supported_region` 必须是 `true`，表示你确认上面的使用前提。
+
+### 固定 VM 主机密钥
+
+Lima 生成的 ssh 配置默认关闭主机密钥校验，所以启动器不使用 `limactl shell`，而是用自己的 known_hosts。首次固定时，请在 VM **内部**查看主机密钥指纹（`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`），与宿主上 `ssh-keyscan -t ed25519 -p <端口> <地址>` 得到的指纹核对一致后，再写入该 known_hosts 并 `chmod 600`。之后密钥变化一律阻止启动。
+
+### 宿主目录挂载
+
+Lima 默认模板会把宿主家目录只读挂进 VM。启动器检测到任何共享挂载都会阻止。移除挂载需要修改 VM 配置并重启 VM，请在确认影响后自行操作。
+
+## 使用
 
 ```sh
-python3 launcher.py check /本机私有路径/config.json
-python3 -m unittest discover -s tests -v
+python3 launcher.py check ~/.config/claude-vm-launcher/config.json   # 只预检，不启动
+python3 launcher.py run   ~/.config/claude-vm-launcher/config.json   # 预检通过后进入 VM 内 Claude Code
+python3 -m unittest discover -s tests -v                              # 单元测试
 ```
 
-`invalid configuration` 表示本地格式或字段无效；`configuration unavailable` 表示无法读取；`configuration syntax valid` **只表示本地格式有效**，并明确列出未验证项。所有情况均阻止启动，不输出配置内容。退出码 1 表示阻止，2 表示参数错误。无日志及外部依赖；删除本目录和自行创建的私有配置即卸载，不修改任何系统或 SSH 配置。
+也可以双击 `Claude Code (VM).command`，它在系统终端里执行 `run`。配置路径可用环境变量 `CLAUDE_VM_LAUNCHER_CONFIG` 覆盖。首次运行若被 Gatekeeper 拦截，可在 Finder 中右键选择“打开”。
 
-## 未实现与恢复
+退出码：0 预检通过（check 模式），1 已阻止，2 参数错误。`run` 通过后进程被 `ssh` 取代，退出码即会话退出码。断线后不会自动重连或重放请求。
 
-没有启动 VM、检测 Lima 状态、CPU、Claude 路径、代理、认证状态、工作目录、SSH 主机密钥、出口节点、服务、实际公网 IP；也没有检测超时、打开终端或连接 SSH。`known_hosts` 仅检查路径语法，并未读取或验证。配置和探测均不能证明 IPv4、IPv6、DNS 默认阻断或断线不回落。绝不可将本原型当成安全启动器或借它绕过防护。
+登录 Claude Code 时会出现授权链接。如果在宿主浏览器里打开，这一步走的是宿主网络，请先确认该浏览器的出口。启动器不读取、不打印任何账号信息或凭据。
 
-要实现安全启动，需要先设计并独立审计对目标 VM 的 SSH 身份固定、可信现有主机密钥、网络保护和数据面故障测试，并处理预检与交互连接之间配置/网络变化（TOCTOU）；对于无法可靠证明的状态继续拒绝。需经用户授权，先准备恢复管理入口并在隔离环境测试，再评估真实环境；不能以一次 IP 查询或自报状态替代强制隔离。官方授权、账号身份和浏览器实际出口须由用户本人核验；不推断账户或计费方式。默认不共享文件、不改宿主网络。独立 VM、交互、真实授权、故障注入及人工验收均未进行。
+## 测试覆盖与未覆盖
+
+单元测试用假命令执行器覆盖：配置缺失、FIFO、重复字段、注入字符串、缺少地区确认；known_hosts 缺失、权限过宽、无条目；VM 不存在、停止、输出异常、`limactl` 未安装；SSH 失败与超时；存在共享挂载；保护服务未运行；Tailscale 停止、未选出口、出口离线、出口不符、输出异常；IPv4 出口不符、查询失败、返回非 IP；IPv6 有出口；VM 内无 Claude Code；意外异常。每种情况都断言没有发起启动。
+
+**未覆盖**：真实 Lima VM、真实 SSH 和 Tailscale、DNS 泄漏、断线不回落、预检与连接之间的网络变化（TOCTOU）、真实 Claude 登录与请求。这些属于阶段 3（隔离集成测试）和阶段 4（经授权的真实环境实测）。
+
+## 卸载
+
+删除本目录、私有配置目录 `~/.config/claude-vm-launcher/` 即可。启动器不修改任何系统、SSH、VM 或网络配置。
