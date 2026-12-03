@@ -9,7 +9,8 @@
 3. [无凭据网络出口与断线验收清单](docs/network-checklist.md)
 4. [Claude 账号、数据与 Claude Code 权限安全](docs/beginner-safety.md)
 5. [待实现：macOS 启动隔离虚拟机内 Claude Code 的需求与验收清单](docs/claude-code-launcher-requirements.md)
-6. [启动器项目：离线配置检查原型（尚不可启动 Claude）](launcher/README.md)
+6. [启动器项目：通用预检与 SSH 启动原型（尚未在真实 VM 上验证）](launcher/README.md)
+7. [案例：从 Lima、Tailscale 到 Claude Code 桌面快捷方式](docs/lima-claude-code.md)
 
 这些章节用于指导人工操作；防火墙必须按实际环境设计并验证，不能直接套用或宣称绝对安全。
 
