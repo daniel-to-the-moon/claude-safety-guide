@@ -1,44 +1,55 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Claude 安全访问架构图</title><style>body{margin:0;background:#050d18;color:#dbeafe;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}main{max-width:1200px;margin:0 auto;padding:24px}svg{display:block;width:100%;height:auto}p{line-height:1.7;color:#b5c6da}a{color:#67e8f9}@media(max-width:700px){.diagram{overflow-x:auto}svg{min-width:850px}}</style></head><body><main><div class="diagram"><svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" role="img" aria-labelledby="title desc">
-<title id="title">Claude 安全访问：两条互不混用的路线</title>
-<desc id="desc">Mac 既有客户端按原方式独立使用；隔离 Linux 虚拟机经 Tailscale 私有网络连接 VPS，再访问 Claude。隧道或网络断开时默认拒绝出站，不回退直连。Claude 订阅与 API 网关及其计费相互独立。</desc>
-<defs>
- <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#1e293b" stroke-width="1"/></pattern>
- <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#67e8f9"/></marker>
- <style>text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;fill:#f1f5f9}.title{font-size:30px;font-weight:700}.subtitle{font-size:16px;fill:#a9bad0}.label{font-size:18px;font-weight:700}.body{font-size:15px;fill:#cbd5e1}.small{font-size:14px;fill:#a9bad0}.accent{fill:#67e8f9}.green{fill:#6ee7b7}.rose{fill:#fda4af}.amber{fill:#fcd34d}.box{fill:#102136;stroke:#22d3ee;stroke-width:1.5}.cloud{fill:#302417;stroke:#fbbf24;stroke-width:1.5}.edge{fill:none;stroke:#67e8f9;stroke-width:2.5;marker-end:url(#arrow)}</style>
-</defs>
-<rect width="1200" height="820" rx="20" fill="#07111f"/><rect width="1200" height="820" rx="20" fill="url(#grid)"/>
-<text x="48" y="58" class="title">Claude 安全访问：两条独立路线</text>
-<text x="48" y="89" class="subtitle">先看使用场景，再看连接路径；箭头表示请求方向，不代表自动安全配置。</text>
-<!-- Mac route -->
-<rect x="38" y="120" width="1124" height="160" rx="16" fill="#101e30" stroke="#38516c"/>
-<text x="60" y="151" class="label">路线 A　Mac 既有客户端 <tspan class="small">｜保持独立，不经过下方 VM / VPS</tspan></text>
-<path class="edge" d="M395 214H750"/>
-<rect x="70" y="170" width="325" height="82" rx="10" class="box"/>
-<text x="92" y="201" class="label">Mac 上原有客户端</text><text x="92" y="228" class="body">沿用原有配置与访问方式</text>
-<rect x="750" y="170" width="360" height="82" rx="10" fill="#152339" stroke="#94a3b8" stroke-width="1.5"/>
-<text x="772" y="201" class="label">原有服务与账号</text><text x="772" y="228" class="body">不因新增隔离路线而改变</text>
-<!-- VM route -->
-<rect x="38" y="302" width="1124" height="286" rx="16" fill="#101e30" stroke="#38516c"/>
-<text x="60" y="334" class="label">路线 B　隔离环境访问 <tspan class="small">｜只允许约定的网络出口</tspan></text>
-<rect x="59" y="357" width="308" height="140" rx="12" fill="#10283a" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="78" y="384" class="small accent">本机 Mac 内的隔离边界</text>
-<rect x="78" y="398" width="270" height="76" rx="9" fill="#102136" stroke="#67e8f9"/>
-<text x="96" y="428" class="label">Linux VM（虚拟机）</text><text x="96" y="454" class="body">在独立环境中运行客户端</text>
-<path class="edge" d="M367 437H408"/><path class="edge" d="M613 437H651"/><path class="edge" d="M828 437H866"/>
-<rect x="408" y="398" width="205" height="76" rx="9" fill="#10302e" stroke="#34d399" stroke-width="1.5"/>
-<text x="428" y="428" class="label">Tailscale</text><text x="428" y="454" class="body">加密的私有网络</text>
-<rect x="651" y="398" width="177" height="76" rx="9" class="cloud"/>
-<text x="671" y="428" class="label">VPS</text><text x="671" y="454" class="body">远程云服务器</text>
-<rect x="866" y="398" width="244" height="76" rx="9" fill="#152339" stroke="#94a3b8" stroke-width="1.5"/>
-<text x="886" y="428" class="label">Claude 服务</text><text x="886" y="454" class="body">通过所选方式访问</text>
-<rect x="60" y="518" width="1050" height="48" rx="9" fill="#401f2a" stroke="#fb7185"/>
-<text x="78" y="548" class="body rose">断网默认拒绝：隧道中断或出口不可用时，阻止 VM 出站；不得自动回退到普通网络直连。</text>
-<!-- billing -->
-<rect x="38" y="610" width="1124" height="135" rx="16" fill="#101e30" stroke="#38516c"/>
-<text x="60" y="642" class="label">账号与费用：两套东西，不能互相替代</text>
-<rect x="60" y="658" width="510" height="63" rx="9" fill="#17243a" stroke="#64748b"/>
-<text x="78" y="685" class="label">Claude 订阅</text><text x="78" y="708" class="small">面向 Claude 产品的订阅，按其条款使用</text>
-<rect x="590" y="658" width="520" height="63" rx="9" fill="#17243a" stroke="#64748b"/>
-<text x="608" y="685" class="label">API / API 网关</text><text x="608" y="708" class="small">另行配置凭据与计费；不等于订阅权益</text>
-<text x="48" y="784" class="small">示意图：隔离、出口限制与断网拒绝需要实际配置和测试；请遵守服务条款。</text>
-</svg></div><p>路线 A 沿用 Mac 客户端原有方式；路线 B 将客户端放入隔离虚拟机，经过私有网络和远程服务器访问服务。断网拒绝需要明确配置并验证，并非安装软件后自动生效。订阅与 API 的权限和费用分开。</p></main></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>终端优先架构 · TermCabin</title>
+  <style>
+    :root {
+      color-scheme: light;
+      background: #f6f1e8;
+      color: #172839;
+      font: 1rem/1.7 system-ui, -apple-system, "PingFang SC", sans-serif;
+    }
+
+    body { margin: 0; }
+    main { max-width: 62rem; margin: auto; padding: clamp(1rem, 4vw, 2.5rem); }
+    h1 { margin: 0 0 .5rem; font-size: clamp(1.65rem, 4vw, 2.5rem); line-height: 1.25; }
+    h2 { margin-top: 1.5rem; font-size: 1.25rem; }
+    p { max-width: 48rem; }
+    figure { margin: 1.5rem 0; }
+    img { display: block; width: 100%; height: auto; border: 1px solid #d9cdbd; border-radius: .6rem; }
+    figcaption { margin-top: .65rem; color: #415766; font-size: .94rem; }
+    dl { max-width: 48rem; }
+    dt { margin-top: .8rem; font-weight: 700; }
+    dd { margin: .15rem 0 0; }
+    a { color: #14655f; text-underline-offset: .2em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>从 Mac 终端到 Lima 虚拟机</h1>
+    <p>在 Mac 上打开快捷方式并操作终端，Claude Code 在 Lima Linux VM 内运行。下图展示已配置环境中的日常终端流程。</p>
+    <figure>
+      <img src="images/terminal-architecture.webp" width="1672" height="941"
+        alt="Mac 快捷方式打开终端，终端经 SSH 进入 Lima Linux VM；VM 内的 Claude Code 经 Tailscale 出口节点和 HTTPS 访问 Claude 服务。">
+      <figcaption>ImageGen 架构示意图。预检只反映启动前的观测，运行期防护依赖 VM 内的网络规则与独立验证。</figcaption>
+    </figure>
+    <h2>分别检查三条路径</h2>
+    <dl>
+      <dt>终端操作</dt>
+      <dd>Mac 快捷方式 → Mac 终端 → SSH → 已运行的 Lima Linux VM。键盘和显示在 Mac，进程与工作目录在 VM。</dd>
+      <dt>模型请求</dt>
+      <dd>VM 内 Claude Code → 预配置的 VM 网络防护 → Tailscale 出口节点 → Claude 官方服务。宿主其他应用使用各自的网络设置。</dd>
+      <dt>浏览器授权</dt>
+      <dd>需要浏览器授权时，单独核对实际打开授权页的浏览器。可选的 VM 浏览器有自己的验收步骤。</dd>
+    </dl>
+    <p>
+      <a href="lima-claude-code.md">Lima 终端案例</a> ·
+      <a href="virtual-browser.md">可选 VM 浏览器</a> ·
+      <a href="network-checklist.md">网络验收清单</a> ·
+      <a href="architecture-review.md">架构评审</a>
+    </p>
+  </main>
+</body>
+</html>
