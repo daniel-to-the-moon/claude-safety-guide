@@ -20,6 +20,17 @@ Mac 桌面快捷方式
 
 这是两条不同的链：SSH 是 Mac 到虚拟机的操作通道；Tailscale 出口是虚拟机访问互联网的网络路径。安装 Tailscale 不等于已选择出口，服务显示 active 也不等于出口已经能用。云端可以用 Lightsail，也可以按仓库其他章节使用 EC2；它们不是同一种 AWS 资源。
 
+### 案例中的开机顺序
+
+这台机器使用 Lima 的 Apple Virtualization（`vz`）后端，虚拟机的 Linux 系统和 Mac 是分开的。根据 VM 内服务配置：
+
+1. `ultra-my-guard.service` 在网络和 Tailscale 之前加载 VM 内的 nftables 防护规则；Tailscale 服务配置为依赖它。这个 guard 是案例专门配置的，不是安装 Lima 或 Tailscale 就自动有的。
+2. `tailscaled` 是 Tailscale 的后台服务；它在 VM 内启动、连接 Tailscale 网络，并按保存的设置选择经过批准的出口节点。允许后台服务建立隧道所需连接，不等于允许普通应用任意直连。
+3. 案例还有 `ultra-my-route.timer`，在开机后及之后定期尝试配置 DNS：等待隧道路由出现，再设置隧道 DNS。它是本机专用配置，不是 Tailscale 的标准必备组件。
+4. 上述配置只作用于这台 VM，不是保护整台 Mac 的防火墙。服务启动顺序和现有规则属于配置证据；不能仅凭它们断言所有启动、断线、IPv6 和 DNS 故障都已验证。
+
+这些名称只适用于本案例；其他机器必须根据自身实际环境设计、审查和测试。
+
 ## 先决条件：这不是从零部署脚本
 
 1. 已安装与 Mac 芯片匹配的 [Lima](https://lima-vm.io/)，并在持久目录保存管理程序。不要把它放在会自动清理的临时目录。若自行下载发布包，应先按官方发布信息核对版本、架构和校验值。
