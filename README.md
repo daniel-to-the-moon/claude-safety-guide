@@ -2,15 +2,21 @@
 
 > **先读**：这是一份设计与验收指南，不是经过本机端到端验证的一键教程。界面名称、支持地区和收费可能变化，以官方文档及当前控制台为准。文中的界面描述均为**示意**，不是实际截图或操作成功的证据。请勿把真实地址、账户信息或截图发布到公开仓库。
 
+## 从哪里开始？
+
+**日常使用 Claude Code：** 优先看 [Lima 虚拟机与终端快捷启动案例](docs/lima-claude-code.md)。在 Mac 终端输入，Claude Code 实际运行在 Linux 虚拟机里；现有桌面快捷方式连接已运行的虚拟机，不会自动启动它。这是基于已配置环境的案例，不是一键从零安装；完整交互仍需在实际终端确认。
+
+**需要网页或浏览器授权：** [Linux 虚拟机浏览器与屏幕共享](docs/virtual-browser.md) 仍可作为按需使用的方案，不是日常使用 Claude Code 的必需步骤。网页 Claude.ai 和 Claude Code 是不同的使用界面；重新登录可能仍需浏览器，并应先检查实际授权浏览器的出口。
+
 ## 分步教程导航
 
-1. [AWS Lightsail 注册、费用、固定 IP 与出口准备](docs/aws-lightsail.md)
-2. [Mac 虚拟机、浏览器和屏幕共享](docs/virtual-browser.md)
+1. [Lima、Tailscale 与 Claude Code 桌面快捷启动案例](docs/lima-claude-code.md)
+2. [AWS Lightsail 注册、费用、固定 IP 与出口准备](docs/aws-lightsail.md)
 3. [无凭据网络出口与断线验收清单](docs/network-checklist.md)
 4. [Claude 账号、数据与 Claude Code 权限安全](docs/beginner-safety.md)
-5. [待实现：macOS 启动隔离虚拟机内 Claude Code 的需求与验收清单](docs/claude-code-launcher-requirements.md)
-6. [启动器项目：通用预检与 SSH 启动原型（尚未在真实 VM 上验证）](launcher/README.md)
-7. [案例：从 Lima、Tailscale 到 Claude Code 桌面快捷方式](docs/lima-claude-code.md)
+5. [可选：虚拟机浏览器与屏幕共享](docs/virtual-browser.md)
+6. [通用启动器：预检与 SSH 启动原型（尚未在真实 VM 上验证）](launcher/README.md)
+7. [通用启动器需求与尚待验收的项目](docs/claude-code-launcher-requirements.md)
 
 这些章节用于指导人工操作；防火墙必须按实际环境设计并验证，不能直接套用或宣称绝对安全。
 
