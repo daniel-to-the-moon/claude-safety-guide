@@ -47,9 +47,11 @@
 
 | 已有证据 | 仍不能下的结论 |
 | --- | --- |
-| [阶段 2 代码已合入](https://github.com/daniel-to-the-moon/claude-safety-guide/pull/2)，macOS 与 Ubuntu 的 [模拟命令单测](https://github.com/daniel-to-the-moon/claude-safety-guide/actions/runs/46858798148)通过 | 通用启动器已在真实 Lima VM 完成 SSH、官方登录和模型请求 |
+| [阶段 2 代码已合入](https://github.com/daniel-to-the-moon/claude-safety-guide/pull/2)，macOS 与 Ubuntu 的 42 项 [模拟命令单测](https://github.com/daniel-to-the-moon/claude-safety-guide/actions/runs/46858798148)通过 | 通用启动器已在真实 Lima VM 完成 SSH、官方登录和模型请求 |
 | 预检会在已知失败、超时或结果不明时阻止**启动** | 使用中断线不会回退直连，或重启、网络切换、DNS、IPv6 都受保护 |
 | 有终端入口和脱敏案例 | 已发布可安装、签名或公证的 macOS App |
+
+**当前阶段：** 阶段 2 完成（预检 + 失败关闭，仅模拟测试）；阶段 3 隔离集成测试、阶段 4 真实环境实测、macOS App 都还没开始。逐项进度见 [#1](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/1)。
 
 **启动前挡住错误，不等于运行中挡住流量。** 防止断线回落需要 VM 内独立的网络规则与故障实测；保护服务显示 active、一次 IPv4 符合预期，都不能代替这项验收。请按 [网络清单](docs/network-checklist.md) 在有恢复入口的隔离环境测试；任何一项无法判断，都记录为「未验证」。整体进度和验收范围见 [项目总任务 #1](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/1) 与 [需求文档](docs/claude-code-launcher-requirements.md)。
 
