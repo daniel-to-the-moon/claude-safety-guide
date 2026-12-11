@@ -4,6 +4,13 @@
 
 > **先确认适用范围。** 仅供本人实际位于 [Claude 官方支持地区](https://support.claude.com/en/articles/8461763-where-can-i-access-claude)、使用本人账户和已获授权网络的用户参考。固定出口不改变实际所在地；本项目不提供地区限制绕过、代登录、订阅转 API 或零泄漏保证。
 
+## 30 秒看懂
+
+- **为什么要隔离：** Claude Code 能执行命令、读写文件。已批准的命令能访问当前用户能访问的位置；仓库、网页里的恶意文字也可能试图指挥它。把它放进 Linux 虚拟机，默认不共享宿主目录，出问题时影响范围只在 VM 里。
+- **怎么连：** Mac 终端 → SSH → Lima VM 内的官方 Claude Code → VM 网络防护 → 已授权出口 → Claude 官方服务。
+- **怎么防配置失误：** 启动器先过 [9 关预检](#在已配置的环境里试用)，任何一关失败、超时或无法判断，都不启动。
+- **还没做到的：** 预检只管启动那一刻。运行中断线不回落、DNS 与 IPv6 防护，需要 VM 内防火墙单独实测，见 [已做到与待验收](#已做到与待验收)。
+
 ## 从哪里开始
 
 | 你现在要做什么 | 建议入口 |
@@ -37,8 +44,16 @@
    ```
 
    它会检查 SSH 主机身份、VM 状态、共享挂载、保护服务、Tailscale 选中出口、IPv4 探测、IPv6 探测及 VM 内的 `claude`。预检会发出无账号凭据的网络查询，但不启动 Claude Code。出错、超时或无法判断就停止；不要跳过检查或回退到宿主机运行。
+
+   ![9 关启动预检：主机密钥、VM 状态、严格 SSH、共享挂载、保护服务、Tailscale 出口、IPv4 出口、IPv6 阻断、Claude Code；任一关失败即阻止启动](docs/images/preflight-gates.svg)
 3. **再开启会话。** 前置条件和预检都满足时，按启动器说明使用 `run` 或双击仓库里的 `Claude Code (VM).command`。它只连接已运行的 VM，不会自动启动 VM。案例里的 `虚拟Claude终端.command` 是另一套本机快捷方式，不能把它的检查结果当作通用原型的结果。
 4. **本人确认账号与计费。** 使用 [官方认证](https://code.claude.com/docs/en/authentication)；登录、收到模型回复和计费来源分别核对。Claude 订阅登录和 Console API 认证不同，不要把验证码、授权链接或会话凭据复制到第三方工具。
+
+登录前后可以对照这三张检查卡（均为**模拟示意，非真实截图**，地址是 RFC 5737 文档保留地址）：
+
+| 先检查出口，再登录 | 断线时默认阻断 | 确认环境和账号 |
+| --- | --- | --- |
+| ![模拟示意：出口验收检查卡](docs/screenshots/01-egress-check.png) | ![模拟示意：断线演练检查卡](docs/screenshots/02-fail-closed.png) | ![模拟示意：账号核对检查卡](docs/screenshots/03-account-check.png) |
 
 ![脱敏截图：案例中的终端预检，检查结果已遮挡](docs/screenshots/04-terminal-preflight-redacted.png)
 
