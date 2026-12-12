@@ -18,8 +18,8 @@ import stat
 import subprocess
 import sys
 
-REGION_NOTICE = ('前提：使用者本人实际位于 Claude 支持地区。本工具只保证 Claude Code 在预期的隔离出口下启动，'
-                 '不用于、也不能绕过服务条款或地区限制。')
+REGION_NOTICE = ('前提：使用者本人实际位于 Claude 支持地区。本工具只在启动前按预期配置做一次检查，'
+                 '不代表运行期隔离；不用于、也不能绕过服务条款或地区限制。')
 
 CONFIG_KEYS = {
     'vm', 'ssh_host', 'ssh_user', 'ssh_port', 'expected_exit_ip', 'exit_node_ip',

@@ -131,6 +131,8 @@ class ConfigurationTests(Base):
     def test_region_notice_is_always_printed(self):
         _, out, _, _ = self.run_main('check', config={})
         self.assertIn('Claude 支持地区', out)
+        self.assertIn('不代表运行期隔离', out)
+        self.assertNotIn('保证', out)
 
     def test_injection_attempts_are_rejected(self):
         bad = {
