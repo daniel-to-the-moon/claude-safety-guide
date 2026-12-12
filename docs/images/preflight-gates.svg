@@ -2,84 +2,103 @@
 <title id="title">9 关启动预检：任何一关失败、超时或无法判断，都不启动</title>
 <desc id="desc">启动器按顺序检查主机密钥、VM 状态、严格 SSH、共享挂载、保护服务、Tailscale 出口、IPv4 出口、IPv6 阻断和 VM 内的 Claude Code。全部通过才在 VM 内启动官方 Claude Code；任一失败即阻止启动，不回退到宿主机。预检是启动时快照，不是运行期保护。</desc>
 <defs>
- <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#1e293b" stroke-width="1"/></pattern>
- <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#67e8f9"/></marker>
- <marker id="arrow-g" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#6ee7b7"/></marker>
- <style>text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;fill:#f1f5f9}.title{font-size:30px;font-weight:700}.subtitle{font-size:16px;fill:#a9bad0}.num{font-size:15px;font-weight:700;fill:#67e8f9}.label{font-size:19px;font-weight:700}.code{font-family:ui-monospace,Menlo,monospace;font-size:13px;fill:#7dd3fc}.body{font-size:15px;fill:#cbd5e1}.small{font-size:13.5px;fill:#a9bad0}.green{fill:#6ee7b7}.rose{fill:#fda4af}.box{fill:#102136;stroke:#22d3ee;stroke-width:1.5}.edge{fill:none;stroke:#67e8f9;stroke-width:2;marker-end:url(#arrow)}</style>
+ <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#E3E8EE" stroke-width="1"/></pattern>
+ <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#4A90D9"/></marker>
+ <marker id="arrow-g" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#2FA36B"/></marker>
+ <style>text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;fill:#1E2A44}.title{font-size:30px;font-weight:700}.subtitle{font-size:16px;fill:#5B6B82}.num{font-size:13px;font-weight:700;fill:#FFFFFF}.label{font-size:19px;font-weight:700}.code{font-family:ui-monospace,Menlo,monospace;font-size:13px;fill:#4A90D9}.body{font-size:15px;fill:#33425C}.small{font-size:13.5px;fill:#5B6B82}.green{fill:#2FA36B}.rose{fill:#D64545}.box{fill:#FFFFFF;stroke:#C9D6E6;stroke-width:1.5}.badge{fill:#1E2A44}.brand{font-size:15px;font-weight:700;fill:#4A90D9;letter-spacing:1px}.edge{fill:none;stroke:#4A90D9;stroke-width:2;marker-end:url(#arrow)}</style>
 </defs>
-<rect width="1200" height="780" rx="20" fill="#07111f"/><rect width="1200" height="780" rx="20" fill="url(#grid)"/>
+<rect width="1200" height="780" rx="20" fill="#F4F6F8"/><rect width="1200" height="780" rx="20" fill="url(#grid)"/>
 <text x="44" y="60" class="title">9 关启动预检：一关不过，就不启动</text>
+<text x="1156" y="58" class="brand" text-anchor="end">CC CABIN · PREFLIGHT</text>
 <text x="44" y="94" class="subtitle">按顺序执行；失败、超时或结果无法判断，一律当作失败。所有远程命令都是代码常量，不拼接配置值。</text>
 <rect x="44" y="148" width="344" height="112" rx="12" class="box"/>
-<text x="64" y="180" class="num">01</text>
-<text x="96" y="180" class="label">主机密钥</text>
+<rect x="44" y="148" width="6" height="112" rx="3" fill="#4A90D9"/>
+<circle cx="77" cy="175" r="14" class="badge"/>
+<text x="77" y="180" class="num" text-anchor="middle">1</text>
+<text x="102" y="181" class="label">主机密钥</text>
 <text x="368" y="179" class="code" text-anchor="end">host-key</text>
 <text x="64" y="214" class="body">专用 known_hosts 含该 VM 密钥</text>
 <text x="64" y="240" class="small">不会自动接受新密钥</text>
 <path d="M392 204.0H424" class="edge"/>
 <rect x="428" y="148" width="344" height="112" rx="12" class="box"/>
-<text x="448" y="180" class="num">02</text>
-<text x="480" y="180" class="label">VM 状态</text>
+<rect x="428" y="148" width="6" height="112" rx="3" fill="#4A90D9"/>
+<circle cx="461" cy="175" r="14" class="badge"/>
+<text x="461" y="180" class="num" text-anchor="middle">2</text>
+<text x="486" y="181" class="label">VM 状态</text>
 <text x="752" y="179" class="code" text-anchor="end">vm</text>
 <text x="448" y="214" class="body">limactl 中唯一存在且 Running</text>
 <text x="448" y="240" class="small">不会自动启动 VM</text>
 <path d="M776 204.0H808" class="edge"/>
 <rect x="812" y="148" width="344" height="112" rx="12" class="box"/>
-<text x="832" y="180" class="num">03</text>
-<text x="864" y="180" class="label">严格 SSH</text>
+<rect x="812" y="148" width="6" height="112" rx="3" fill="#4A90D9"/>
+<circle cx="845" cy="175" r="14" class="badge"/>
+<text x="845" y="180" class="num" text-anchor="middle">3</text>
+<text x="870" y="181" class="label">严格 SSH</text>
 <text x="1136" y="179" class="code" text-anchor="end">ssh</text>
 <text x="832" y="214" class="body">校验主机密钥、BatchMode、无转发</text>
 <text x="832" y="240" class="small">连不上即停</text>
 <path d="M984.0 264V276.0H216.0V288" class="edge"/>
 <rect x="44" y="292" width="344" height="112" rx="12" class="box"/>
-<text x="64" y="324" class="num">04</text>
-<text x="96" y="324" class="label">共享挂载</text>
+<rect x="44" y="292" width="6" height="112" rx="3" fill="#4A90D9"/>
+<circle cx="77" cy="319" r="14" class="badge"/>
+<text x="77" y="324" class="num" text-anchor="middle">4</text>
+<text x="102" y="325" class="label">共享挂载</text>
 <text x="368" y="323" class="code" text-anchor="end">mounts</text>
 <text x="64" y="358" class="body">VM 内没有 virtiofs/9p/sshfs 等</text>
 <text x="64" y="384" class="small">默认不共享宿主文件</text>
 <path d="M392 348.0H424" class="edge"/>
 <rect x="428" y="292" width="344" height="112" rx="12" class="box"/>
-<text x="448" y="324" class="num">05</text>
-<text x="480" y="324" class="label">保护服务</text>
+<rect x="428" y="292" width="6" height="112" rx="3" fill="#4A90D9"/>
+<circle cx="461" cy="319" r="14" class="badge"/>
+<text x="461" y="324" class="num" text-anchor="middle">5</text>
+<text x="486" y="325" class="label">保护服务</text>
 <text x="752" y="323" class="code" text-anchor="end">protection</text>
 <text x="448" y="358" class="body">配置的 systemd 服务为 active</text>
 <text x="448" y="384" class="small">只是自报状态</text>
 <path d="M776 348.0H808" class="edge"/>
 <rect x="812" y="292" width="344" height="112" rx="12" class="box"/>
-<text x="832" y="324" class="num">06</text>
-<text x="864" y="324" class="label">Tailscale 出口</text>
+<rect x="812" y="292" width="6" height="112" rx="3" fill="#4A90D9"/>
+<circle cx="845" cy="319" r="14" class="badge"/>
+<text x="845" y="324" class="num" text-anchor="middle">6</text>
+<text x="870" y="325" class="label">Tailscale 出口</text>
 <text x="1136" y="323" class="code" text-anchor="end">tailscale</text>
 <text x="832" y="358" class="body">选中的出口在线且是预期节点</text>
 <text x="832" y="384" class="small">未选出口即停</text>
 <path d="M984.0 408V420.0H216.0V432" class="edge"/>
 <rect x="44" y="436" width="344" height="112" rx="12" class="box"/>
-<text x="64" y="468" class="num">07</text>
-<text x="96" y="468" class="label">IPv4 出口</text>
+<rect x="44" y="436" width="6" height="112" rx="3" fill="#4A90D9"/>
+<circle cx="77" cy="463" r="14" class="badge"/>
+<text x="77" y="468" class="num" text-anchor="middle">7</text>
+<text x="102" y="469" class="label">IPv4 出口</text>
 <text x="368" y="467" class="code" text-anchor="end">ipv4-exit</text>
 <text x="64" y="502" class="body">两个独立查询都等于预期地址</text>
 <text x="64" y="528" class="small">不打印实际地址</text>
 <path d="M392 492.0H424" class="edge"/>
 <rect x="428" y="436" width="344" height="112" rx="12" class="box"/>
-<text x="448" y="468" class="num">08</text>
-<text x="480" y="468" class="label">IPv6 阻断</text>
+<rect x="428" y="436" width="6" height="112" rx="3" fill="#4A90D9"/>
+<circle cx="461" cy="463" r="14" class="badge"/>
+<text x="461" y="468" class="num" text-anchor="middle">8</text>
+<text x="486" y="469" class="label">IPv6 阻断</text>
 <text x="752" y="467" class="code" text-anchor="end">ipv6-exit</text>
 <text x="448" y="502" class="body">VM 内无法建立 IPv6 连接</text>
 <text x="448" y="528" class="small">无法判断也算失败</text>
 <path d="M776 492.0H808" class="edge"/>
 <rect x="812" y="436" width="344" height="112" rx="12" class="box"/>
-<text x="832" y="468" class="num">09</text>
-<text x="864" y="468" class="label">Claude Code</text>
+<rect x="812" y="436" width="6" height="112" rx="3" fill="#4A90D9"/>
+<circle cx="845" cy="463" r="14" class="badge"/>
+<text x="845" y="468" class="num" text-anchor="middle">9</text>
+<text x="870" y="469" class="label">Claude Code</text>
 <text x="1136" y="467" class="code" text-anchor="end">claude</text>
 <text x="832" y="502" class="body">VM 内能找到官方 claude</text>
 <text x="832" y="528" class="small">宿主机永不执行 claude</text>
-<path d="M984.0 552V596" fill="none" stroke="#6ee7b7" stroke-width="2" marker-end="url(#arrow-g)"/>
+<path d="M984.0 552V596" fill="none" stroke="#2FA36B" stroke-width="2" marker-end="url(#arrow-g)"/>
 <text x="996.0" y="582" class="small green">全部通过</text>
-<rect x="428" y="600" width="728" height="88" rx="12" fill="#0c2a22" stroke="#6ee7b7" stroke-width="1.5"/>
+<rect x="428" y="600" width="728" height="88" rx="12" fill="#E8F5EE" stroke="#2FA36B" stroke-width="1.5"/>
 <text x="452" y="636" class="label green">在 VM 内启动官方 Claude Code</text>
 <text x="452" y="666" class="body">严格 SSH 进入 Lima VM；断线后不自动重连、不重放请求</text>
-<path d="M216.0 552V596" fill="none" stroke="#fda4af" stroke-width="2" stroke-dasharray="6 5"/>
+<path d="M216.0 552V596" fill="none" stroke="#D64545" stroke-width="2" stroke-dasharray="6 5"/>
 <text x="228.0" y="582" class="small rose">任一关失败、超时或未知</text>
-<rect x="44" y="600" width="344" height="88" rx="12" fill="#2a1219" stroke="#fda4af" stroke-width="1.5"/>
+<rect x="44" y="600" width="344" height="88" rx="12" fill="#FBEAEA" stroke="#D64545" stroke-width="1.5"/>
 <text x="68" y="636" class="label rose">任一关失败：阻止启动</text>
 <text x="68" y="666" class="body">退出码 1，不回退到宿主机运行</text>
 <text x="44" y="740" class="small">注意：预检是启动时的快照，不是运行期保护。断线不回落、DNS 与 IPv6 防护，需要 VM 内防火墙单独实测。</text>
