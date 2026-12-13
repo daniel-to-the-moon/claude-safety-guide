@@ -1,6 +1,6 @@
 # CC Cabin · Claude Code 座舱
 
-![CC Cabin 封面：带红色像素章鱼的 Mac 终端连接 Lima 虚拟机](docs/images/cover.webp)
+![CC Cabin 封面：Mac 终端经 SSH 连接独立 Lima 虚拟机方框，VM 内运行 Claude Code](docs/images/cover.svg)
 
 在 **Mac 终端**里操作，让官方 **Claude Code 在 Lima Linux 虚拟机（VM）内运行**。本仓库提供图解、已配置环境的使用案例，以及一个会在预检失败时停止的启动器原型。无需为了日常终端操作常驻虚拟机图形桌面。
 
@@ -28,13 +28,13 @@
 
 ## 工作原理
 
-![终端优先架构：Mac 快捷方式打开终端，经 SSH 进入 Lima Linux VM；VM 内的 Claude Code 经已授权出口访问 Claude 服务](docs/images/terminal-architecture.webp)
+![终端优先架构：Mac 快捷方式打开终端，经 SSH 进入 Lima Linux VM；VM 内的 Claude Code 经已授权出口访问 Claude 服务](docs/images/terminal-architecture.svg)
 
 - **操作通道：** Mac 终端 → SSH → Linux VM。键盘和窗口在 Mac 上，Claude Code 进程和工作目录在 VM 里。
 - **出网通道：** VM 内的 Claude Code → VM 网络防护 → 已授权的 Tailscale 出口 → Claude 官方服务。SSH 连上只证明能进 VM，不代表出网路径正确。宿主机与 VM 的路径应分别核验。
 - **浏览器授权：** 如果官方登录流程另开浏览器，授权请求走的是**实际打开页面的浏览器**的网络。不要拿终端的检测结果替代浏览器检查。
 
-也可以在本地打开 [离线架构页](docs/architecture.html)。配图由 ImageGen 生成，用于说明设计。实际覆盖范围和两套启动入口的差异见 [架构评审](docs/architecture-review.md)。
+也可以在本地打开 [离线架构页](docs/architecture.html)。配图为自绘矢量示意图，用于说明设计。实际覆盖范围和两套启动入口的差异见 [架构评审](docs/architecture-review.md)。
 
 ## 在已配置的环境里试用
 
@@ -57,13 +57,9 @@
 | --- | --- | --- |
 | ![模拟示意：出口验收检查卡](docs/screenshots/01-egress-check.png) | ![模拟示意：断线演练检查卡](docs/screenshots/02-fail-closed.png) | ![模拟示意：账号核对检查卡](docs/screenshots/03-account-check.png) |
 
-![脱敏截图：案例中的终端预检，检查结果已遮挡](docs/screenshots/04-terminal-preflight-redacted.png)
-
-这张图来自已配置环境，只展示预检过程。它不显示是否通过，也不是通用原型在真实 VM 上启动成功的证据。
-
 ## 已做到与待验收
 
-![启动预检是当时的检查结果，运行期防护需要在 VM 中单独测试](docs/images/preflight-and-runtime.webp)
+![启动预检是当时的检查结果，运行期防护需要在 VM 中单独测试](docs/images/preflight-and-runtime.svg)
 
 | 已有证据 | 仍不能下的结论 |
 | --- | --- |

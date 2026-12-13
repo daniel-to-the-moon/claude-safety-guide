@@ -31,8 +31,8 @@
 | --- | --- |
 | [旧双路线 SVG](architecture.svg) | 深色、层次清楚，适合回顾「既有宿主客户端 / 独立 VM」两种路径。它没标快捷入口和 SSH，容易让新读者以为只支持 VM 内浏览器。新版首页和离线架构页使用终端优先图。 |
 | [出口验收](screenshots/01-egress-check.png)、[断线演练](screenshots/02-fail-closed.png)、[账号核对](screenshots/03-account-check.png) | 三张图的标题、状态色和边距一致，有醒目的模拟标记，出口使用文档保留地址。内容仍从浏览器流程出发；第三张明确写在 VM 打开客户端或网站。适合配旧浏览器说明，日常终端教程应优先用新图。 |
-| [已脱敏终端截图](screenshots/04-terminal-preflight-redacted.png) | 能看到案例的命令和检查开始提示，结果被遮挡。大块留白降低了图在首页的信息密度。截图仍显示文档用的 VM 别名。画面只支持说明案例入口；检查通过、交互会话和断线行为需要各自的证据。 |
+| ~~已脱敏终端截图~~ | 已移除（2026-12-12）：只有一行命令和「正在连接…」提示，不显示是否通过，信息密度低，且仍带有案例用的 VM 别名。首页不再引用它；案例入口改用文字说明。 |
 
-[验收标准](https://github.com/daniel-to-the-moon/claude-safety-guide/blob/f37d871/docs/claude-code-launcher-requirements.md#L45) 要求示例截图仅使用显著标注的虚构模拟图，首页同时使用了真实但脱敏的案例截图。维护者应明确两类图的发布标准。如果继续执行「仅模拟图」的规则，可以把终端案例改成标注为模拟的文字示例。
+[验收标准](https://github.com/daniel-to-the-moon/claude-safety-guide/blob/f37d871/docs/claude-code-launcher-requirements.md#L45) 要求示例截图仅使用显著标注的虚构模拟图；移除上一条截图后，首页图片均为标注过的模拟示意图或矢量示意图，不再混用真实但脱敏的案例截图。
 
-新版 [封面](images/cover.webp)、[终端架构图](images/terminal-architecture.webp) 和 [预检与运行期防护图](images/preflight-and-runtime.webp) 由 ImageGen 生成。正文提供中文路径说明，保留了操作通道、出网通道和可选浏览器授权的边界。
+新版 [封面](images/cover.svg)、[终端架构图](images/terminal-architecture.svg) 和 [预检与运行期防护图](images/preflight-and-runtime.svg) 已改为自绘矢量图（2026-12-12），与 [9 关预检图](images/preflight-gates.svg) 同一套配色和字体，项目名统一为 CC Cabin；此前的 webp 版本由 ImageGen 生成，项目改名为 CC Cabin 后其中的 TermCabin 字样与现名不符，已随本次替换一并移除。

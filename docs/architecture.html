@@ -31,9 +31,9 @@
     <h1>从 Mac 终端到 Lima 虚拟机</h1>
     <p>在 Mac 上打开快捷方式并操作终端，Claude Code 在 Lima Linux VM 内运行。下图展示已配置环境中的日常终端流程。</p>
     <figure>
-      <img src="images/terminal-architecture.webp" width="1672" height="941"
+      <img src="images/terminal-architecture.svg" width="1672" height="941"
         alt="Mac 快捷方式打开终端，终端经 SSH 进入 Lima Linux VM；VM 内的 Claude Code 经 Tailscale 出口节点和 HTTPS 访问 Claude 服务。">
-      <figcaption>ImageGen 架构示意图。预检只反映启动前的观测，运行期防护依赖 VM 内的网络规则与独立验证。</figcaption>
+      <figcaption>矢量架构示意图。预检只反映启动前的观测，运行期防护依赖 VM 内的网络规则与独立验证。</figcaption>
     </figure>
     <h2>分别检查三条路径</h2>
     <dl>

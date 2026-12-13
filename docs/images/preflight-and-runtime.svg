@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1672" height="941" viewBox="0 0 1672 941" role="img" aria-labelledby="title desc">
+<title id="title">启动预检是当时的检查结果，运行期防护需要在 VM 中单独测试</title>
+<desc id="desc">左侧：启动预检是启动那一刻的一次性检查，全部通过才会在 VM 内启动官方 Claude Code。右侧：运行期防护（断线不回落、DNS、IPv6 阻断）依赖 VM 内独立的网络规则，需要单独的故障演练验证，预检不能替代它。</desc>
+<defs>
+ <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#E3E8EE" stroke-width="1"/></pattern>
+ <style>
+  text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;fill:#1E2A44}
+  .brand{font-size:19px;font-weight:700;fill:#4A90D9;letter-spacing:1px}
+  .title{font-size:40px;font-weight:800}
+  .panel{fill:#FFFFFF;stroke-width:1.5}
+  .label{font-size:26px;font-weight:700}
+  .sub{font-size:18px;fill:#33425C}
+  .small{font-size:15px;fill:#5B6B82}
+ </style>
+</defs>
+<rect width="1672" height="941" rx="24" fill="#F4F6F8"/>
+<rect width="1672" height="941" rx="24" fill="url(#grid)"/>
+<text x="56" y="76" class="brand">CC CABIN · PREFLIGHT VS RUNTIME</text>
+<text x="56" y="128" class="title">启动预检 ≠ 运行期防护</text>
+
+<rect x="56" y="180" width="760" height="680" rx="18" class="panel" stroke="#4A90D9"/>
+<rect x="56" y="180" width="760" height="80" rx="18" fill="#EAF3FB"/>
+<text x="90" y="232" class="label" fill="#1E5A9E">启动预检</text>
+<text x="90" y="300" class="sub">一次性、启动那一刻的检查</text>
+<text x="90" y="340" class="small">主机密钥、VM 状态、严格 SSH、共享挂载、</text>
+<text x="90" y="366" class="small">保护服务、Tailscale 出口、IPv4/IPv6 探测、</text>
+<text x="90" y="392" class="small">VM 内 Claude Code 是否存在。</text>
+<text x="90" y="440" class="sub">任一失败、超时或无法判断 → 阻止启动</text>
+<text x="90" y="470" class="small">不回退到宿主机运行。</text>
+<text x="90" y="780" class="small" fill="#B5502A">能证明：当时看起来按预期配置。</text>
+<text x="90" y="810" class="small" fill="#B5502A">不能证明：之后网络变化或全程无泄漏。</text>
+
+<rect x="856" y="180" width="760" height="680" rx="18" class="panel" stroke="#2FA36B"/>
+<rect x="856" y="180" width="760" height="80" rx="18" fill="#EAF6EF"/>
+<text x="890" y="232" class="label" fill="#1E7A4F">运行期防护</text>
+<text x="890" y="300" class="sub">持续生效，从开机早期开始</text>
+<text x="890" y="340" class="small">VM 内默认拒绝的数据面策略；断线、隧道</text>
+<text x="890" y="366" class="small">失效、出口故障时不回退直连；IPv4、IPv6、</text>
+<text x="890" y="392" class="small">DNS 分别处理。</text>
+<text x="890" y="440" class="sub">依赖 VM 内独立网络规则</text>
+<text x="890" y="470" class="small">需要在有恢复入口的隔离环境做故障演练验证。</text>
+<text x="890" y="780" class="small" fill="#1E7A4F">当前状态：设计与验证均未完成（见 #1）。</text>
+<text x="890" y="810" class="small" fill="#1E7A4F">预检通过不能替代这项验收。</text>
+
+<text x="56" y="900" class="small">示意图，非真实截图；具体验收范围见 docs/network-checklist.md 与 issue #1。</text>
+</svg>
