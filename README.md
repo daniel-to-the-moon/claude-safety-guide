@@ -1,6 +1,6 @@
 # CC Cabin · Claude Code 座舱
 
-![CC Cabin 封面：Mac 终端经 SSH 连接独立 Lima 虚拟机方框，VM 内运行 Claude Code](docs/images/cover.svg)
+![CC Cabin 封面，玻璃罩内的终端显示着 Claude Code 的橙色像素小章鱼，旁边是九键面板和预检清单。](docs/images/cc-cabin.webp)
 
 在 **Mac 终端**里操作，让官方 **Claude Code 在 Lima Linux 虚拟机（VM）内运行**。本仓库提供图解、已配置环境的使用案例，以及一个会在预检失败时停止的启动器原型。无需为了日常终端操作常驻虚拟机图形桌面。
 
