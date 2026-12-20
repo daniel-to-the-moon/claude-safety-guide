@@ -33,9 +33,48 @@
 
 恢复发生在校时之后，说明时钟偏差是重要线索，并不单独证明底层漂移原因或今后一定稳定。该案例没有完成自动时间同步修复、长期稳定性和全场景故障阻断验收。IPv6 转发关闭可能触发 Tailscale 转发警告，但不能仅凭警告认定它导致 IPv4 失败。
 
+## APT 连不上 HTTP 软件源
+
+现象：`apt update` 访问 `http://archive.ubuntu.com` 超时，但 HTTPS 正常。先在 **VM 终端**分别测试，确认确实只有 HTTP（80 端口）不通：
+
+```sh
+curl -sS -o /dev/null -m 10 -w 'HTTP %{http_code}\n' http://archive.ubuntu.com/ubuntu/
+curl -sS -o /dev/null -m 10 -w 'HTTPS %{http_code}\n' https://archive.ubuntu.com/ubuntu/
+```
+
+两条都失败时，问题在出口、DNS 或时钟，先看上一节，改软件源没有用。只有 HTTP 失败时，备份后把 Ubuntu 官方源改为 HTTPS（适用于 Ubuntu 24.04 AMD64；ARM64 使用 `ports.ubuntu.com`，需另行确认）：
+
+```sh
+sudo cp /etc/apt/sources.list.d/ubuntu.sources "$HOME/ubuntu.sources.bak"
+sudo sed -i -E 's#http://(archive|security)\.ubuntu\.com#https://\1.ubuntu.com#g' /etc/apt/sources.list.d/ubuntu.sources
+grep '^URIs' /etc/apt/sources.list.d/ubuntu.sources
+sudo apt update
+```
+
+不要为此放开防火墙的 80 端口，也不要关闭 APT 签名校验。案例中改为 HTTPS 后安装成功；之后复测时 HTTP 也已恢复，所以当时不通的根本原因没有确定。
+
+## VM 桌面打不开，或提示 Authorization required
+
+在 **VM 终端**运行以下只读检查：
+
+| 命令 | 用来确认 |
+| --- | --- |
+| `whoami; echo "$HOME"` | 当前用户和家目录是否是平时使用的那一个；不同用户的登录状态和 VNC 配置互不相通 |
+| `ss -ltn \| grep ':5901'` | VNC 是否在运行，且只监听 `127.0.0.1` 或 `[::1]` |
+| `pgrep -a xfce4-session` | 桌面会话是否已启动 |
+| `ls -l ~/.vnc/xstartup` | 启动脚本是否存在、可执行 |
+| `date -u; timedatectl status` | 系统时间是否正确 |
+| `tailscale status` | 是否仍选中预期的出口节点 |
+
+- **没有监听 5901**：重启 VM 后 VNC 通常不会自动启动，按 [启动桌面](virtual-browser.md#4-启动只监听回环的桌面) 重新运行。
+- **能连上但只有灰屏或立即断开**：检查 `xstartup`，并查看 `~/.vnc/` 下的日志；日志可能含主机名，分享前先脱敏。
+- **`Authorization required` 或 `Can't open display`**：从 SSH 终端操作桌面程序时，要同时指定 `DISPLAY=:1` 和 `XAUTHORITY="$HOME/.Xauthority"`。不要用 `xhost +` 关闭访问控制。
+
+`tailscale status` 不能代替在 VM 的 Firefox 里核对出口。
+
 ## OAuth 401 或账号不符
 
-`OAuth access token has expired` 表示该次认证令牌过期；它不证明服务器网络或订阅必然失效。先恢复并核验网络、时钟和实际账户，再按 [Claude Code 官方认证说明](https://code.claude.com/docs/en/authentication)重新登录。浏览器与 CLI 的账号和认证状态可能不同；本人确认订阅账号，不要将密码、验证码、授权链接、Cookie 或 token 发给他人或上传仓库。
+`OAuth access token has expired` 表示该次认证令牌过期；它不证明服务器网络或订阅必然失效。先恢复并核验网络、时钟和实际账户，再按 [Claude Code 官方认证说明](https://code.claude.com/docs/en/authentication)重新登录，具体步骤见 [首次登录与重新授权](lima-claude-code.md#首次登录与重新授权在-vm-的-firefox-里完成)。浏览器与 CLI 的账号和认证状态可能不同；本人确认订阅账号，不要将密码、验证码、授权链接、Cookie 或 token 发给他人或上传仓库。
 
 若要求浏览器与 VM CLI 使用同一出口，需在 VM 内实际用于授权的浏览器先做无凭据出口检查，之后由用户本人完成官方授权。Mac 浏览器不会自动继承 VM 网络。登录一般会保存状态，但后续仍可能过期或要求验证，不能承诺永久免授权。登录状态、订阅等级、实际模型请求和计费应分别确认。
 

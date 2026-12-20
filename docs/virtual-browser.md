@@ -35,9 +35,21 @@ limactl shell virtual-browser
 
 ```sh
 sudo apt update
-sudo apt install -y xfce4 dbus-x11 tigervnc-standalone-server tigervnc-tools firefox fonts-noto-cjk
+sudo apt install -y xfce4 dbus-x11 xauth tigervnc-standalone-server tigervnc-tools firefox fonts-noto-cjk
 fc-list :lang=zh family | sort -u | sed -n '1,10p'
 ```
+
+各软件包的用途：
+
+| 软件包 | 用途 |
+| --- | --- |
+| `xfce4` | 轻量桌面环境 |
+| `dbus-x11` | 提供 `dbus-launch`，供桌面会话启动 D-Bus |
+| `xauth` | 管理 X 显示的访问授权（`~/.Xauthority`） |
+| `tigervnc-standalone-server`、`tigervnc-tools` | VNC 桌面服务，以及设置密码的 `vncpasswd` |
+| `firefox`、`fonts-noto-cjk` | 浏览器和中文字体 |
+
+案例中的 VM 已有 TigerVNC 和 Firefox，只补装了 `xfce4 dbus-x11 xauth`，当次约下载 86 MB；实际大小取决于已安装的软件包。`apt update` 连不上 HTTP 源时，见 [APT 排查](vm-troubleshooting.md#apt-连不上-http-软件源)。
 
 Ubuntu 的 Firefox 可能由 Snap 安装；如果安装或启动失败，先按该 Ubuntu 版本和架构的官方说明处理，不要从不明来源下载浏览器。字体列表应显示中文字体；字体不等于中文输入法。首次启动浏览器时不要导入主机浏览器资料、同步数据或安装不可信扩展。
 
@@ -69,6 +81,8 @@ tigervncserver :1 -localhost yes -SecurityTypes VncAuth -geometry 1280x800 -xsta
 ss -ltn | grep ':5901'
 ```
 
+`xstartup` 先清除两个继承来的会话变量，避免新桌面误连到已有会话，再用 `startxfce4` 启动桌面。
+
 `:1` 通常对应 TCP 5901。最后一条应仅显示 `127.0.0.1:5901` 和/或 `[::1]:5901`，不能显示 `0.0.0.0:5901`、`[::]:5901` 或 VM 网络地址；不符合时停止，不要继续连接。`-localhost yes` 显式限制监听，`VncAuth` 要求 VNC 密码。[4] 该服务允许控制整个 VM 桌面，本机其他用户或受控进程也可能尝试访问回环端口，故还须保护 Mac 和 VM 用户账户。
 
 ## 5. 建立 SSH 转发并连接
@@ -83,6 +97,24 @@ ssh -F "$SSH_CONFIG" -N -o ExitOnForwardFailure=yes -L 127.0.0.1:15901:127.0.0.1
 无输出且命令持续运行通常表示隧道已建立；若端口占用或 SSH 失败，请解决错误后再继续。Mac 上用支持 VNC 的客户端连接 `127.0.0.1:15901`，按提示输入第 4 步的 VNC 密码。也可在 Finder「前往 → 连接服务器」输入 `vnc://127.0.0.1:15901`。如果内置“屏幕共享”与该 VNC 安全类型不兼容，请使用可信、支持 VncAuth 的 VNC 客户端，仍只连接本机隧道，不要改为开放监听或关闭认证。
 
 这是连接 **VM 的 VNC 服务**，不需要在 macOS「共享」中开启 Mac 屏幕共享或远程管理。不要误把 Mac 的屏幕共享服务开放到局域网/公网；控制屏幕意味着很高权限，第三方 VNC 也可能不加密，Apple 对此有明确警告。[6] 本方案依靠 SSH 加密传输，VNC 密码只是额外一层；不要使用 `0.0.0.0` 作为 SSH 的本地监听地址。
+
+### 可选：在 VM 桌面和 Mac 之间传文字
+
+剪贴板能否自动同步取决于 VNC 客户端。不能同步时，在 VM 安装 `xclip`（`sudo apt install -y xclip`），再从**已连进 VM 的 Mac 终端窗口**手动中转。
+
+VM → Mac：显示 VM 桌面的剪贴板，再用鼠标选中并按 `Cmd+C`：
+
+```sh
+DISPLAY=:1 XAUTHORITY="$HOME/.Xauthority" xclip -o -selection clipboard
+```
+
+Mac → VM：运行后粘贴文字，按回车，再按 `Control-D`：
+
+```sh
+DISPLAY=:1 XAUTHORITY="$HOME/.Xauthority" xclip -i -selection clipboard
+```
+
+剪贴板会跨越隔离边界，不要用它传密码、令牌、验证码或登录链接。
 
 ## 6. 验证浏览器实际出口，再登录
 
