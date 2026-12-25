@@ -25,6 +25,8 @@
 | --- | --- |
 | 先看懂 Mac、虚拟机和出口各做什么 | [架构图解](#工作原理) |
 | 已有可用的 Lima VM，想在 Mac 终端使用 Claude Code | [已配置环境的 Lima 操作案例](docs/lima-claude-code.md) |
+| 不知道该用哪个启动入口 | [两个启动入口怎么选](launcher/README.md#两个启动入口怎么选) |
+| 双击图标后看不懂屏幕提示 | [屏幕提示和处理方法](docs/lima-claude-code.md#屏幕提示和处理方法) |
 | 想试仓库里的通用启动器 | [启动器配置与使用说明](launcher/README.md) |
 | 想确认真实客户端的出口，或验证断线是否回落 | [网络与断线验收清单](docs/network-checklist.md) |
 | 首次登录，或需要用 `/login` 重新授权 | [登录与重新授权步骤](docs/lima-claude-code.md#首次登录与重新授权在-vm-的-firefox-里完成) |
@@ -45,6 +47,8 @@
 
 ## 在已配置的环境里试用
 
+仓库里有两个启动入口。**桌面快捷方式**已在一台真实 Mac 上用过，VM 没开或 SSH 卡住时会先问你再处理，用法见 [Lima 操作案例](docs/lima-claude-code.md#2-打开终端快捷方式)。**通用启动器**检查更严格，但只有模拟测试。区别见 [两个启动入口怎么选](launcher/README.md#两个启动入口怎么选)，下面是通用启动器的步骤。
+
 1. **确认前置条件。** 已有并运行唯一目标 Lima VM，VM 内装有 [官方 Claude Code](https://code.claude.com/docs/en/setup)，网络防护和出口已由管理者配置并验收。不默认共享宿主目录。启动器所需工具和私有配置见 [launcher/README.md](launcher/README.md)，不要把真实配置提交到仓库。
 2. **先只做预检。** 在仓库根目录运行：
 
@@ -55,7 +59,7 @@
    它会检查 SSH 主机身份、VM 状态、共享挂载、保护服务、Tailscale 选中出口、IPv4 探测、IPv6 探测及 VM 内的 `claude`。预检会发出无账号凭据的网络查询，但不启动 Claude Code。出错、超时或无法判断就停止；不要跳过检查或回退到宿主机运行。
 
    ![9 关启动预检：主机密钥、VM 状态、严格 SSH、共享挂载、保护服务、Tailscale 出口、IPv4 出口、IPv6 阻断、Claude Code；任一关失败即阻止启动](docs/images/preflight-gates.svg)
-3. **再开启会话。** 前置条件和预检都满足时，按启动器说明使用 `run` 或双击仓库里的 `Claude Code (VM).command`。它只连接已运行的 VM，不会自动启动 VM。案例里的 `虚拟Claude终端.command` 是另一套本机快捷方式，不能把它的检查结果当作通用原型的结果。
+3. **再开启会话。** 前置条件和预检都满足时，按启动器说明使用 `run` 或双击仓库里的 `Claude Code (VM).command`。它只连接已运行的 VM，不会自动启动 VM。桌面快捷方式 `虚拟Claude终端.command` 是另一套程序，不能把它的检查结果当作通用启动器的结果。
 4. **本人确认账号与计费。** 使用 [官方认证](https://code.claude.com/docs/en/authentication)；登录、收到模型回复和计费来源分别核对。Claude 订阅登录和 Console API 认证不同，不要把验证码、授权链接或会话凭据复制到第三方工具。
 
 登录前后可以对照这三张检查卡（均为**模拟示意，非真实截图**，地址是 RFC 5737 文档保留地址）：
@@ -72,9 +76,10 @@
 | --- | --- |
 | [阶段 2 代码已合入](https://github.com/daniel-to-the-moon/claude-safety-guide/pull/2)，macOS 与 Ubuntu 的 42 项 [模拟命令单测](https://github.com/daniel-to-the-moon/claude-safety-guide/actions/runs/46858798148)通过 | 通用启动器已在真实 Lima VM 完成 SSH、官方登录和模型请求 |
 | 预检会在已知失败、超时或结果不明时阻止**启动** | 使用中断线不会回退直连，或重启、网络切换、DNS、IPv6 都受保护 |
+| 桌面快捷方式有 14 项 [模拟测试](launcher/tests/test_example_command.py)，并在一台真实 Mac 上通过启动前检查、打开 Claude Code；断网时没有启动，恢复后可正常启动 | 出口断开但 Mac 仍联网时，流量不会绕过出口；重试、启动和重启提示在真实 Mac 上也有效 |
 | 有终端入口和脱敏案例 | 已发布可安装、签名或公证的 macOS App |
 
-**当前阶段：** 阶段 2 完成（预检 + 失败关闭，仅模拟测试）；阶段 3 隔离集成测试、阶段 4 真实环境实测都还没开始。桌面快捷方式的示例脚本已在一台真实 Mac 上完成启动前检查并打开 Claude Code，但“启动”和“重启”虚拟机的提示仍只有模拟测试。断线与泄漏实测见 [#15](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/15)；macOS App 暂不计划，原因见 [#1](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/1)。
+**当前阶段：** 阶段 2 完成（预检 + 失败关闭，仅模拟测试）；阶段 3 隔离集成测试、阶段 4 真实环境实测都还没开始。断线与泄漏实测见 [#15](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/15)；macOS App 暂不计划，原因见 [#1](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/1)。
 
 **启动前挡住错误，不等于运行中挡住流量。** 防止断线回落需要 VM 内独立的网络规则与故障实测；保护服务显示 active、一次 IPv4 符合预期，都不能代替这项验收。请按 [网络清单](docs/network-checklist.md) 在有恢复入口的隔离环境测试；任何一项无法判断，都记录为「未验证」。断线验收范围见 [断线实测 #15](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/15) 与 [需求文档](docs/claude-code-launcher-requirements.md)。
 

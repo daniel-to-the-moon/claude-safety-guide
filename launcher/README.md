@@ -1,10 +1,25 @@
 # Claude Code 隔离启动器（阶段 2：预检与失败关闭）
 
-**状态：已有单元测试，尚未在真实 VM 上验证。** 启动器在宿主终端里运行一组只读预检，全部通过后用严格 SSH 连接 Lima VM，在 VM 内启动官方 Claude Code。任何一项失败、超时或状态未知都会阻止启动。预检是**启动时快照**，不是运行期强制保护；DNS、断线不回落和数据面默认阻断必须由 VM 内防火墙保证，并按 [验收清单](../docs/claude-code-launcher-requirements.md) 单独实测（阶段 3、4）。
+**通用启动器状态：已有单元测试，尚未在真实 VM 上验证。** 它在宿主终端里运行一组只读预检，全部通过后用严格 SSH 连接 Lima VM，在 VM 内启动官方 Claude Code。任何一项失败、超时或状态未知都会阻止启动。预检是**启动时快照**，不是运行期强制保护；DNS、断线不回落和数据面默认阻断必须由 VM 内防火墙保证，并按 [验收清单](../docs/claude-code-launcher-requirements.md) 单独实测（阶段 3、4）。
 
 **使用前提：使用者本人实际位于 [Claude 支持地区](https://www.anthropic.com/supported-countries)。** 本工具不用于、也不能绕过服务条款或地区限制。
 
 只需 macOS 自带的 `/usr/bin/python3`（3.6+ 标准库）、`ssh`、`ssh-keygen` 和 `limactl`。不需要 Xcode。
+
+## 两个启动入口怎么选
+
+| | 桌面快捷方式 | 通用启动器 |
+| --- | --- | --- |
+| 文件 | [`虚拟Claude终端.command.example`](虚拟Claude终端.command.example) | [`launcher.py`](launcher.py) 和 [`Claude Code (VM).command`](Claude%20Code%20(VM).command) |
+| 适合 | 日常使用 | 需要更严格的启动前检查 |
+| VM 没开或 SSH 卡住 | 说明原因，同意后启动或重启 | 停止，由你自行处理 |
+| 出口没有响应 | 重试约 2 分钟 | 立即停止 |
+| 出口检查 | 一个服务，核对 IPv4 和地区 | 两个服务核对 IPv4，并检查选中的出口节点和 IPv6 |
+| SSH 主机密钥 | 沿用 Lima 生成的配置，不强制核对 | 强制核对 |
+| 共享目录检查 | 没有 | 有 |
+| 验证情况 | 14 项模拟测试，一台真实 Mac 上用过 | 42 项模拟测试，未在真实 VM 上验证 |
+
+两者都只检查启动那一刻，都不能证明使用中断线时流量不会绕过出口，见 [#15](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/15)。桌面快捷方式的配置和用法见 [Lima 操作案例](../docs/lima-claude-code.md#2-打开终端快捷方式)。以下内容只针对通用启动器。
 
 ## 预检顺序
 
