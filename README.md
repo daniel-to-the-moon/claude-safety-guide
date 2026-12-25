@@ -25,6 +25,7 @@
 | --- | --- |
 | 先看懂 Mac、虚拟机和出口各做什么 | [架构图解](#工作原理) |
 | 已有可用的 Lima VM，想在 Mac 终端使用 Claude Code | [已配置环境的 Lima 操作案例](docs/lima-claude-code.md) |
+| 想用 Mac 远程操作另一台电脑（如 Windows 10）上的 Claude Code | [给 agent 的部署流程](docs/remote-host-agent-guide.md) |
 | 不知道该用哪个启动入口 | [两个启动入口怎么选](launcher/README.md#两个启动入口怎么选) |
 | 双击图标后看不懂屏幕提示 | [屏幕提示和处理方法](docs/lima-claude-code.md#屏幕提示和处理方法) |
 | 想试仓库里的通用启动器 | [启动器配置与使用说明](launcher/README.md) |

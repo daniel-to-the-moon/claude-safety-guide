@@ -1,0 +1,20 @@
+#!/usr/sbin/nft -f
+# 默认拒绝出站：普通网卡只放行 tailscaled、SSH 回复和 DHCP；其他程序只能走 tailscale0。
+# IPv6 一律拦截（tailscaled 自己的连接也只用 IPv4）。可重复加载。
+table inet egress_guard
+delete table inet egress_guard
+table inet egress_guard {
+  chain underlay_vpn {}
+  chain output {
+    type filter hook output priority 5; policy drop;
+    oifname "lo" accept
+    oifname "tailscale0" ip daddr 1.1.1.1 meta l4proto { tcp, udp } th dport 53 accept
+    oifname "tailscale0" meta l4proto { tcp, udp } th dport { 53, 853 } drop
+    oifname "tailscale0" meta nfproto ipv4 accept
+    meta nfproto ipv4 tcp sport 22 ct direction reply ct state established accept
+    meta nfproto ipv4 udp sport 68 udp dport 67 accept
+    meta l4proto { tcp, udp } th dport { 53, 853 } counter drop
+    meta nfproto ipv4 jump underlay_vpn
+    counter drop
+  }
+}

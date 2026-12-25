@@ -1,0 +1,7 @@
+#!/bin/sh
+# tailscaled 每次启动后 cgroup 会变，需要重新放行。由 tailscaled 的 ExecStartPre 调用。
+set -eu
+nft -f - <<'RULES'
+flush chain inet egress_guard underlay_vpn
+add rule inet egress_guard underlay_vpn socket cgroupv2 level 2 "system.slice/tailscaled.service" counter accept
+RULES

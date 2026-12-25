@@ -1,9 +1,9 @@
 name: launcher
 on:
   push:
-    paths: ['launcher/**', '.github/workflows/launcher.yml']
+    paths: ['launcher/**', 'host/**', '.github/workflows/launcher.yml']
   pull_request:
-    paths: ['launcher/**', '.github/workflows/launcher.yml']
+    paths: ['launcher/**', 'host/**', '.github/workflows/launcher.yml']
 permissions:
   contents: read
 jobs:
@@ -17,6 +17,13 @@ jobs:
       - name: Unit tests (fake command runner; no VM, SSH or network)
         working-directory: launcher
         run: python3 -m unittest discover -s tests -v
+      - name: Syntax check Ubuntu host scripts
+        working-directory: host/ubuntu
+        run: |
+          bash -n install.sh
+          sh -n allow-tailscaled
+          sh -n tunnel-dns
+          python3 -c "import ast; ast.parse(open('check-guard', encoding='utf-8').read())"
       - name: Syntax check example shortcut
         working-directory: launcher
         run: /bin/bash -n "虚拟Claude终端.command.example"
