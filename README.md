@@ -74,8 +74,8 @@
 | 预检会在已知失败、超时或结果不明时阻止**启动** | 使用中断线不会回退直连，或重启、网络切换、DNS、IPv6 都受保护 |
 | 有终端入口和脱敏案例 | 已发布可安装、签名或公证的 macOS App |
 
-**当前阶段：** 阶段 2 完成（预检 + 失败关闭，仅模拟测试）；阶段 3 隔离集成测试、阶段 4 真实环境实测、macOS App 都还没开始。逐项进度见 [#1](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/1)。
+**当前阶段：** 阶段 2 完成（预检 + 失败关闭，仅模拟测试）；阶段 3 隔离集成测试、阶段 4 真实环境实测都还没开始。桌面快捷方式的示例脚本已在一台真实 Mac 上完成启动前检查并打开 Claude Code，但“启动”和“重启”虚拟机的提示仍只有模拟测试。断线与泄漏实测见 [#15](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/15)；macOS App 暂不计划，原因见 [#1](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/1)。
 
-**启动前挡住错误，不等于运行中挡住流量。** 防止断线回落需要 VM 内独立的网络规则与故障实测；保护服务显示 active、一次 IPv4 符合预期，都不能代替这项验收。请按 [网络清单](docs/network-checklist.md) 在有恢复入口的隔离环境测试；任何一项无法判断，都记录为「未验证」。整体进度和验收范围见 [项目总任务 #1](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/1) 与 [需求文档](docs/claude-code-launcher-requirements.md)。
+**启动前挡住错误，不等于运行中挡住流量。** 防止断线回落需要 VM 内独立的网络规则与故障实测；保护服务显示 active、一次 IPv4 符合预期，都不能代替这项验收。请按 [网络清单](docs/network-checklist.md) 在有恢复入口的隔离环境测试；任何一项无法判断，都记录为「未验证」。断线验收范围见 [断线实测 #15](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/15) 与 [需求文档](docs/claude-code-launcher-requirements.md)。
 
 反馈问题时只附失败阶段和脱敏后的错误类别。提交截图、日志或配置前，先移除真实 IP、主机名、个人路径、邮箱、验证码、私钥、令牌和登录链接。
