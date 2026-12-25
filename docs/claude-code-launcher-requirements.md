@@ -1,6 +1,6 @@
 # 需求草案：macOS 启动隔离虚拟机内的 Claude Code
 
-> 状态（2026-12-25）：阶段 2「预检与失败关闭」已合入（[#2](https://github.com/daniel-to-the-moon/claude-safety-guide/pull/2)），通用启动器有 42 项模拟命令单测，桌面快捷方式另有 14 项；阶段 3（隔离集成测试）、阶段 4（经授权的真实环境实测）均未开始，其中断线与泄漏实测见 [#15](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/15)；macOS App 暂不计划（见 [#1](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/1)）。本文不是已验证的安全方案。仓库公开，只记录脱敏的目标、设计边界和可复现验收要求；不得提交真实地址、用户名、账号、日志、私钥、Token、Cookie、认证链接或真实账户截图。
+> 状态（2026-12-25）：阶段 2「预检与失败关闭」已合入（[#2](https://github.com/daniel-to-the-moon/claude-safety-guide/pull/2)），通用启动器有 42 项模拟命令单测，桌面快捷方式另有 16 项；阶段 3（隔离集成测试）、阶段 4（经授权的真实环境实测）均未开始，其中断线与泄漏实测见 [#15](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/15)；macOS App 暂不计划（见 [#1](https://github.com/daniel-to-the-moon/claude-safety-guide/issues/1)）。本文不是已验证的安全方案。仓库公开，只记录脱敏的目标、设计边界和可复现验收要求；不得提交真实地址、用户名、账号、日志、私钥、Token、Cookie、认证链接或真实账户截图。
 
 ## 背景与目标
 

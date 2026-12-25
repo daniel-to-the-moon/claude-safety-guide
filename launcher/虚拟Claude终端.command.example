@@ -86,6 +86,25 @@ set -eu
 fail() { printf "检查失败：%s；未启动 Claude Code。\n" "$1" >&2; exit 1; }
 systemctl is-active --quiet ultra-my-guard || fail "ultra-my-guard 未运行（需要先自行配置）"
 systemctl is-active --quiet tailscaled || fail "tailscaled 未运行"
+# 服务显示 active 不代表规则还在：强制从普通网卡发 UDP，必须被防火墙当场拒绝（退出码 42）才算通过。
+# 规则有效时没有包发出；能发出、没有普通网卡或结果不明，都停止。
+nics=$(ip -o -4 route show default table main | grep -o "dev [^ ]*" | cut -d" " -f2 | sort -u) || true
+[ -n "$nics" ] || fail "找不到普通网卡，无法确认防护规则"
+for nic in $nics; do
+  for port in 443 53; do
+    rc=0
+    python3 -c "
+import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.SOL_SOCKET, 25, sys.argv[1].encode())  # 25 = SO_BINDTODEVICE
+try:
+    s.sendto(bytes(8), (sys.argv[2], int(sys.argv[3])))
+except PermissionError:
+    sys.exit(42)
+" "$nic" 9.9.9.9 "$port" 2>/dev/null || rc=$?
+    [ "$rc" -eq 42 ] || fail "防护规则没有拦住直连（服务仍显示运行）。请先停止使用；重启虚拟机会重新加载防护"
+  done
+done
 # 刚开机或出口短暂中断时，只重试查询失败：最多 8 次，每 15 秒一次，共约 2 分钟。地址或地区不符立即停止。
 trace=""
 code=0
