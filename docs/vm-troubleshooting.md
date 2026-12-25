@@ -18,6 +18,53 @@
 - `Running` 只说明管理程序的状态；若 SSH 超时，分别核查 VM 进程、本机监听、最新的 Lima SSH 配置和 VM 日志。重启可能丢失未保存工作，先征得同意。
 - 每次启动后 SSH 本地转发端口可能变化，使用该实例生成的最新 SSH 配置，不要硬编码旧端口。确认 SSH 主机身份的方式与强度，见 [启动器说明](../launcher/README.md#固定-vm-主机密钥)。
 
+## 显示 Running，但 SSH 握手没有响应
+
+现象：`limactl list` 显示 `Running`，SSH 却报 `Connection timed out during banner exchange` 或 `Connection reset by peer`。这时还没进行到 SSH 认证，更没有连到 Claude，所以**不要重做 OAuth 登录，也不要改密钥或重建 VM**。
+
+### 1. 确认有没有握手横幅
+
+在 **Mac 终端**运行，只读，不登录。路径和名称是案例值，换成自己的：
+
+```sh
+CFG="$HOME/.local/share/ultra-my/lima/ultra-my/ssh.config"
+PORT="$(ssh -G -F "$CFG" lima-ultra-my | awk '$1=="port"{print $2}')"
+ssh-keyscan -T 5 -p "$PORT" 127.0.0.1 2>&1 | grep -m1 -o 'SSH-2.0' || echo '没有 SSH 横幅'
+```
+
+| 结果 | 含义 | 下一步 |
+| --- | --- | --- |
+| 输出 `SSH-2.0` | 转发和 VM 的 SSH 服务都有响应 | 不需要重启 VM；按报错查密钥、防护服务或出口 |
+| `没有 SSH 横幅`，VM 为 `Stopped` | VM 没开 | 启动已有实例，见 [上一节](#ssh-connection-refused) |
+| `没有 SSH 横幅`，VM 为 `Running` | 连接没有正常到达 VM 的 SSH 服务 | 隔半分钟再测一次；仍没有，再做第 2 步 |
+
+端口被监听不能说明 SSH 正常：监听它的是 Mac 上的 `limactl`，不是 VM 里的 `sshd`。
+
+### 2. 停止并启动已有实例
+
+这会结束 VM 里的所有程序，包括正在运行的 Claude Code 任务、VNC 桌面和 SSH 隧道。先确认可以中断，再在 **Mac 终端**运行：
+
+```sh
+export LIMA_HOME="$HOME/.local/share/ultra-my/lima"
+LIMACTL="$HOME/.local/share/ultra-my/tools/lima-2.3.0/bin/limactl"
+"$LIMACTL" stop ultra-my && "$LIMACTL" start ultra-my
+```
+
+`limactl: command not found` 通常只是它不在 `PATH` 里，用实际安装位置的完整路径即可，不必重装。先用普通 `stop`；`stop --force` 相当于断电，可能损坏未写完的数据，只在普通停止失败后再考虑。
+
+### 3. 恢复之后
+
+- 重新跑第 1 步，应看到 `SSH-2.0`；再用快捷方式的 `--check-only` 核对防护服务和出口。
+- 登录状态保存在 VM 用户的 `~/.claude`，正常重启不会清除，通常不用重新登录。
+- 被中断的对话可以在原来的目录用 `claude --continue` 接着聊；当时正在执行的命令不会恢复。
+- 需要桌面时，重新启动 VNC 和 SSH 隧道，见 [退出、重连和重启](virtual-browser.md#7-退出重连和重启)。
+
+### 观察案例与局限
+
+某次故障期间，VM 的系统日志一直在正常写入，`sshd` 也在运行，但没有收到任何新的连接记录；停止并启动实例后 SSH 立即恢复。这说明连接停在了 Mac 侧的 Lima 转发，而不是 VM 卡死或登录失效。
+
+故障前约半小时，VM 日志里有两次短暂的休眠唤醒，但此前多次更长的休眠并没有引发同样的问题。休眠只是可疑线索，**根本原因没有确定**。再次发生时，先保存 Mac 上该实例目录里的 `ha.stderr.log`，再重启；日志分享前要脱敏。
+
 ## 出口检测超时，但服务显示 active
 
 1. 在 VM 内分别检查防护服务、`tailscaled`、选中的出口及实际 IPv4 路由，服务名按实际环境替换。单次请求超时可以稍后做有界重试；持续失败则暂停使用。
@@ -38,9 +85,11 @@
 现象：`apt update` 访问 `http://archive.ubuntu.com` 超时，但 HTTPS 正常。先在 **VM 终端**分别测试，确认确实只有 HTTP（80 端口）不通：
 
 ```sh
-curl -sS -o /dev/null -m 10 -w 'HTTP %{http_code}\n' http://archive.ubuntu.com/ubuntu/
-curl -sS -o /dev/null -m 10 -w 'HTTPS %{http_code}\n' https://archive.ubuntu.com/ubuntu/
+curl -sS -o /dev/null -m 10 -w 'HTTP %{http_code}\n' http://archive.ubuntu.com/ubuntu/dists/noble/InRelease
+curl -sS -o /dev/null -m 10 -w 'HTTPS %{http_code}\n' https://archive.ubuntu.com/ubuntu/dists/noble/InRelease
 ```
+
+看到 `200` 才算可用。要测索引文件 `InRelease`，不要测仓库根目录：根目录会返回 `403`，但这不代表软件源坏了。
 
 两条都失败时，问题在出口、DNS 或时钟，先看上一节，改软件源没有用。只有 HTTP 失败时，备份后把 Ubuntu 官方源改为 HTTPS（适用于 Ubuntu 24.04 AMD64；ARM64 使用 `ports.ubuntu.com`，需另行确认）：
 
@@ -67,6 +116,7 @@ sudo apt update
 | `tailscale status` | 是否仍选中预期的出口节点 |
 
 - **没有监听 5901**：重启 VM 后 VNC 通常不会自动启动，按 [启动桌面](virtual-browser.md#4-启动只监听回环的桌面) 重新运行。
+- **Mac 上的隧道端口能连，但 VNC 客户端没反应**：端口能连只说明 SSH 隧道在监听。在 Mac 终端运行 `nc -w 5 127.0.0.1 15901 </dev/null | head -c 3`，应输出 `RFB`；没有输出时，检查 VM 里的 VNC 是否已启动。
 - **能连上但只有灰屏或立即断开**：检查 `xstartup`，并查看 `~/.vnc/` 下的日志；日志可能含主机名，分享前先脱敏。
 - **`Authorization required` 或 `Can't open display`**：从 SSH 终端操作桌面程序时，要同时指定 `DISPLAY=:1` 和 `XAUTHORITY="$HOME/.Xauthority"`。不要用 `xhost +` 关闭访问控制。
 
