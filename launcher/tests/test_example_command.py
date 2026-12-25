@@ -28,6 +28,11 @@ case "$*" in
 if [ -s "$STATE/curlfails" ]; then sed -i.bak 1d "$STATE/curlfails"; exit 28; fi
 cat "$STATE/trace"''',
     'systemctl': '[ ! -f "$STATE/guarddown" ]',
+    'ip': '[ -f "$STATE/nonic" ] || echo "default via 192.0.2.1 dev eth0 proto dhcp"',
+    'python3': '''for port; do :; done
+echo "probe $3 $port" >> "$STATE/log"
+if [ -f "$STATE/probe$port" ]; then exit "$(cat "$STATE/probe$port")"; fi
+exit 42''',
     'sleep': 'echo "sleep $*" >> "$STATE/log"',
     'caffeinate': 'echo "caffeinate $*" >> "$STATE/log"',
 }
@@ -126,6 +131,8 @@ class ExampleCommandTests(unittest.TestCase):
         self.assertIn('claude-ran', log)
         self.assertNotIn('limactl', log)
         self.assertIn('ServerAliveInterval=15', log)
+        self.assertIn('probe eth0 443', log)
+        self.assertIn('probe eth0 53', log)
 
     def test_stopped_vm_starts_after_enter(self):
         self.put('status', 'Stopped\n')
@@ -217,6 +224,26 @@ class ExampleCommandTests(unittest.TestCase):
     def test_guard_down_blocks(self):
         self.put('banner')
         self.put('guarddown')
+        code, _, log = self.run_command(answer='')
+        self.assertEqual(code, 1)
+        self.assertNotIn('claude-ran', log)
+
+    def test_guard_rules_missing_blocks_even_if_service_is_active(self):
+        self.put('banner')
+        for port in ('443', '53'):
+            for result in ('0', '1', '127'):  # sent, unexpected error, python missing
+                self.put('log')
+                self.put('probe' + port, result)
+                code, out, log = self.run_command(answer='')
+                self.assertEqual(code, 1, out)
+                self.assertIn('防护规则没有拦住直连', out)
+                self.assertNotIn('curl', log)
+                self.assertNotIn('claude-ran', log)
+            os.remove(os.path.join(self.state, 'probe' + port))
+
+    def test_unknown_interface_blocks(self):
+        self.put('banner')
+        self.put('nonic')
         code, _, log = self.run_command(answer='')
         self.assertEqual(code, 1)
         self.assertNotIn('claude-ran', log)
