@@ -28,7 +28,7 @@ case "$*" in
 if [ -s "$STATE/curlfails" ]; then sed -i.bak 1d "$STATE/curlfails"; exit 28; fi
 cat "$STATE/trace"''',
     'systemctl': '[ ! -f "$STATE/guarddown" ]',
-    'sleep': 'exit 0',
+    'sleep': 'echo "sleep $*" >> "$STATE/log"',
     'caffeinate': 'echo "caffeinate $*" >> "$STATE/log"',
 }
 
@@ -199,12 +199,19 @@ class ExampleCommandTests(unittest.TestCase):
     def test_exit_query_retries_are_bounded(self):
         self.put('banner')
         self.put('curlfails', 'x\nx\n')
-        self.assertEqual(self.run_command(answer='')[0], 0)
-        self.put('log')
-        self.put('curlfails', 'x\nx\nx\nx\n')
-        code, _, log = self.run_command(answer='')
-        self.assertEqual(code, 1)
+        code, out, log = self.run_command(answer='')
+        self.assertEqual(code, 0, out)
         self.assertEqual(log.count('curl'), 3)
+        self.assertIn('第 2 次', out)
+        self.assertNotIn('第 3 次', out)
+        self.assertNotIn('Terminated', out)
+        self.put('log')
+        self.put('curlfails', 'x\n' * 20)
+        code, out, log = self.run_command(answer='')
+        self.assertEqual(code, 1)
+        self.assertEqual(log.count('curl'), 8)
+        self.assertEqual(log.count('sleep 15'), 7)
+        self.assertIn('curl 状态 28', out)
         self.assertNotIn('claude-ran', log)
 
     def test_guard_down_blocks(self):
