@@ -1,25 +1,99 @@
 #!/bin/bash
 # 示例：复制到仓库外，并在私有副本中填写实际设置；请先阅读 docs/lima-claude-code.md。
-# 仅连接已经运行且已经完成防护配置的虚拟机，不安装软件、不启动虚拟机、不设置防火墙。
+# 仅用于已经完成防护配置的虚拟机；不安装软件、不设置防火墙。
+# 虚拟机没开或 SSH 转发卡住时，先征得你同意才启动或重启；--check-only 只检查，从不启动或重启。
 set -u
 config="$HOME/.local/share/ultra-my/lima/ultra-my/ssh.config"
 expected_ip="请替换为你的预期公网IPv4"
 expected_country="请替换为预期两位国家代码"
 vm_alias="lima-ultra-my"
+vm_name="ultra-my"
+lima_home="$HOME/.local/share/ultra-my/lima"
+limactl="$HOME/.local/share/ultra-my/tools/lima-2.3.0/bin/limactl"
 if [[ ! -f "$config" || ! "$expected_ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || ! "$expected_country" =~ ^[A-Z]{2}$ ]]; then
   printf '请先在仓库外的私有副本中配置 SSH 文件、预期 IPv4 和地区代码。\n' >&2
   exit 1
 fi
 mode=launch
 if [[ ${1:-} == --check-only ]]; then mode=check; fi
+lima() { LIMA_HOME="$lima_home" "$limactl" --tty=false "$@"; }
+
+# 只看 SSH 握手横幅，不登录。端口每次从最新配置读取，因为重启后可能变化。
+has_banner() {
+  local port
+  port=$(ssh -G -F "$config" "$vm_alias" 2>/dev/null | awk '$1=="port"{print $2; exit}')
+  [[ "$port" =~ ^[0-9]+$ ]] || return 1
+  ssh-keyscan -T 5 -p "$port" 127.0.0.1 2>&1 | grep -q 'SSH-2\.0'
+}
+
+wait_banner() {
+  local tries=$1
+  while (( tries > 0 )); do
+    has_banner && return 0
+    tries=$((tries - 1))
+    if (( tries > 0 )); then sleep 5; fi
+  done
+  return 1
+}
+
+stop_here() { printf '%s\n未启动 Claude Code。\n' "$1" >&2; exit 1; }
+can_ask() { [[ $mode == launch && -t 0 ]]; }
+
+ensure_vm() {
+  local status answer log
+  has_banner && return 0
+  [[ -x "$limactl" ]] || stop_here "SSH 没有响应，也找不到 limactl；请检查脚本里的 limactl 路径。"
+  status=$(lima list --format '{{.Status}}' "$vm_name" 2>/dev/null) || stop_here "SSH 没有响应，也读不到虚拟机状态；请检查 vm_name 和 lima_home。"
+  case "$status" in
+    Stopped)
+      can_ask || stop_here "虚拟机没开。"
+      printf '虚拟机没开。按回车启动，按 Control-C 取消：'
+      read -r answer || exit 1
+      lima start "$vm_name" || stop_here "虚拟机启动失败。"
+      ;;
+    Running)
+      printf '虚拟机显示正在运行，但 SSH 没有响应，正在重试…\n'
+      wait_banner 3 && return 0
+      can_ask || stop_here "SSH 转发没有响应：问题在 Mac 到虚拟机之间，不是 Claude 登录。"
+      printf 'SSH 转发没有响应，不是 Claude 登录问题，不用重新登录。\n'
+      printf '重启虚拟机通常能恢复，但会中断里面正在运行的所有任务。\n'
+      printf '输入 y 再按回车重启，其他输入取消：'
+      read -r answer || exit 1
+      [[ "$answer" == y || "$answer" == Y ]] || stop_here "已取消重启。"
+      # 重启会覆盖日志，先留一份供排查；分享前请脱敏。
+      log="$lima_home/$vm_name/ha.stderr.log"
+      if [[ -f "$log" ]]; then
+        (umask 077; cp "$log" "$log.before-restart") || printf '日志备份失败，继续重启。\n' >&2
+      fi
+      # 只用普通停止，不用 --force，避免丢数据。
+      lima stop "$vm_name" || stop_here "虚拟机停止失败；没有强制关机。"
+      lima start "$vm_name" || stop_here "虚拟机启动失败。"
+      ;;
+    *) stop_here "虚拟机状态异常（${status:-未知}），请先用 limactl list 查看。" ;;
+  esac
+  wait_banner 12 || stop_here "虚拟机已启动，但 SSH 仍没有响应。"
+}
+
+ensure_vm
+# 会话期间不让 Mac 因闲置而休眠；脚本结束后自动失效。合上盖子仍会休眠。
+if [[ $mode == launch ]] && command -v caffeinate >/dev/null 2>&1; then
+  caffeinate -i -w $$ >/dev/null 2>&1 &
+fi
 printf '正在连接虚拟机并检查防护服务和出口…\n'
 # 只传递校验过的值；SSH 命令作为参数而非 stdin，保留交互式终端输入。
-ssh -tt -F "$config" -o BatchMode=yes -o ConnectTimeout=8 -o ControlPath=none "$vm_alias" "EXPECTED_IP=$expected_ip EXPECTED_COUNTRY=$expected_country MODE=$mode" '
+ssh -tt -F "$config" -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlPath=none "$vm_alias" "EXPECTED_IP=$expected_ip EXPECTED_COUNTRY=$expected_country MODE=$mode" '
 set -eu
 fail() { printf "检查失败：%s；未启动 Claude Code。\n" "$1" >&2; exit 1; }
 systemctl is-active --quiet ultra-my-guard || fail "ultra-my-guard 未运行（需要先自行配置）"
 systemctl is-active --quiet tailscaled || fail "tailscaled 未运行"
-trace=$(curl -q --noproxy "*" -4fsS --max-time 10 https://1.1.1.1/cdn-cgi/trace) || fail "无法查询 IPv4 出口"
+# 刚开机时隧道可能还没就绪：只重试查询失败，最多 3 次；地址或地区不符立即停止。
+trace=""
+for attempt in 1 2 3; do
+  if trace=$(curl -q --noproxy "*" -4fsS --max-time 10 https://1.1.1.1/cdn-cgi/trace); then break; fi
+  trace=""
+  if [ "$attempt" -lt 3 ]; then sleep 5; fi
+done
+[ -n "$trace" ] || fail "无法查询 IPv4 出口"
 printf "%s\n" "$trace" | grep -qxF "ip=$EXPECTED_IP" || fail "出口 IP 不匹配"
 printf "%s\n" "$trace" | grep -qxF "loc=$EXPECTED_COUNTRY" || fail "出口地区不匹配"
 test -x "$HOME/.local/bin/claude" || fail "虚拟机内找不到 Claude Code"
@@ -28,7 +102,9 @@ if [ "$MODE" = check ]; then exit 0; fi
 exec env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL -u CLAUDE_CODE_OAUTH_TOKEN "$HOME/.local/bin/claude"
 '
 status=$?
-if [[ $status -ne 0 ]]; then
+if [[ $status -eq 255 ]]; then
+  printf '\nSSH 连接失败或中途断开。重新打开本程序；如果之前有对话，可在原目录运行 claude --continue 接着聊。\n' >&2
+elif [[ $status -ne 0 ]]; then
   printf '\n连接、检查或 Claude Code 运行失败（状态 %s）；不要绕过检查。\n' "$status" >&2
 fi
 exit "$status"

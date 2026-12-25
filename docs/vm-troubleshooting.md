@@ -22,6 +22,8 @@
 
 现象：`limactl list` 显示 `Running`，SSH 却报 `Connection timed out during banner exchange` 或 `Connection reset by peer`。这时还没进行到 SSH 认证，更没有连到 Claude，所以**不要重做 OAuth 登录，也不要改密钥或重建 VM**。
 
+新版 [示例快捷方式](../launcher/虚拟Claude终端.command.example) 会自动完成下面的判断，并在你同意后重启。手动处理时按以下步骤。
+
 ### 1. 确认有没有握手横幅
 
 在 **Mac 终端**运行，只读，不登录。路径和名称是案例值，换成自己的：
