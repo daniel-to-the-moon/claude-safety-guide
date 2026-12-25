@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""强制从每个普通网卡直连，必须被防火墙当场拒绝。规则有效时没有包发出。退出码 0 = 通过。"""
+import errno
+import json
+import socket
+import subprocess
+import sys
+
+SO_BINDTODEVICE = 25
+NO_IPV6 = '没有 IPv6，跳过'
+
+
+def probe(nic, address, port, family):
+    sock = socket.socket(family, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, SO_BINDTODEVICE, nic.encode())
+    target = (address, port) if family == socket.AF_INET else (address, port, 0, socket.if_nametoindex(nic))
+    try:
+        sock.sendto(bytes(8), target)
+    except PermissionError:
+        return '已拦截'
+    except OSError as exc:
+        if family == socket.AF_INET6 and exc.errno in (errno.ENETUNREACH, errno.EADDRNOTAVAIL):
+            return NO_IPV6
+        return '无法判断（%s）' % exc.strerror
+    return '没有拦截'
+
+
+def main():
+    links = json.loads(subprocess.check_output(['ip', '-j', 'link', 'show', 'up']))
+    nics = [link['ifname'] for link in links if link.get('ifname') not in (None, 'lo', 'tailscale0')]
+    if not nics:
+        print('找不到普通网卡，无法判断')
+        return 1
+    bad = 0
+    for nic in nics:
+        for label, address, port, family in (('IPv4 443', '9.9.9.9', 443, socket.AF_INET),
+                                             ('IPv4 DNS', '9.9.9.9', 53, socket.AF_INET),
+                                             ('IPv6 本地链路', 'ff02::1', 49999, socket.AF_INET6)):
+            result = probe(nic, address, port, family)
+            bad += result not in ('已拦截', NO_IPV6)
+            print('%s %s：%s' % (nic, label, result))
+    print('通过' if not bad else '未通过：不要登录 Claude，先排查')
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

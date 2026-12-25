@@ -1,0 +1,17 @@
+#!/bin/sh
+# 把 DNS 固定到隧道内的 1.1.1.1。隧道不可用时保持离线，不回退到普通网卡。
+set -eu
+for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  if ip -4 route get 1.1.1.1 2>/dev/null | grep -q 'dev tailscale0'; then
+    for link in $(ip -o link show | cut -d: -f2 | cut -d@ -f1); do
+      case "$link" in lo|tailscale0) continue ;; esac
+      resolvectl default-route "$link" no 2>/dev/null || true
+    done
+    resolvectl dns tailscale0 1.1.1.1
+    resolvectl domain tailscale0 '~.'
+    exit 0
+  fi
+  sleep 1
+done
+echo '隧道 DNS 未就绪；没有启用任何回退' >&2
+exit 1

@@ -1,0 +1,7 @@
+[Unit]
+Description=Pin DNS to the tunnel
+After=systemd-resolved.service tailscaled.service
+Requires=egress-guard.service
+[Service]
+Type=oneshot
+ExecStart=/etc/egress-guard/tunnel-dns
