@@ -1,9 +1,11 @@
 """Runs the example shortcut with fake ssh/limactl/curl; no VM or network is touched."""
 import os
 import pty
+import select
 import signal
 import subprocess
 import tempfile
+import threading
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,6 +31,17 @@ cat "$STATE/trace"''',
     'sleep': 'exit 0',
     'caffeinate': 'echo "caffeinate $*" >> "$STATE/log"',
 }
+
+
+def drain(master, stop):
+    """Read the echo as a real terminal does; undrained output can block tty calls on macOS."""
+    while not stop.is_set():
+        if select.select([master], [], [], 0.05)[0]:
+            try:
+                if not os.read(master, 1024):
+                    return
+            except OSError:
+                return
 
 
 class ExampleCommandTests(unittest.TestCase):
@@ -74,9 +87,12 @@ class ExampleCommandTests(unittest.TestCase):
         env = {'HOME': self.home, 'STATE': self.state, 'LC_ALL': 'C',
                'PATH': self.bin + ':/usr/bin:/bin:/usr/sbin:/sbin'}
         argv = ['/bin/bash', self.command] + list(args)
-        master = slave = None
+        master = slave = reader = None
+        stop = threading.Event()
         if answer is not None:
             master, slave = pty.openpty()
+            reader = threading.Thread(target=drain, args=(master, stop))
+            reader.start()
             os.write(master, answer.encode())
         proc = subprocess.Popen(argv, env=env, stdin=slave if answer is not None else subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
@@ -84,10 +100,12 @@ class ExampleCommandTests(unittest.TestCase):
             out, _ = proc.communicate(timeout=20)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
-            proc.communicate()
-            raise
+            out, _ = proc.communicate()
+            self.fail('timed out; output so far:\n' + out.decode('utf-8', 'replace'))
         finally:
-            if master is not None:
+            stop.set()
+            if reader is not None:
+                reader.join()
                 os.close(master)
                 os.close(slave)
         path = os.path.join(self.state, 'log')
