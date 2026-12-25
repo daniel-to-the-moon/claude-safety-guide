@@ -28,7 +28,7 @@
 | 想试仓库里的通用启动器 | [启动器配置与使用说明](launcher/README.md) |
 | 想确认真实客户端的出口，或验证断线是否回落 | [网络与断线验收清单](docs/network-checklist.md) |
 | 首次登录，或需要用 `/login` 重新授权 | [登录与重新授权步骤](docs/lima-claude-code.md#首次登录与重新授权在-vm-的-firefox-里完成) |
-| SSH 被拒绝、出口超时、APT 连不上、桌面打不开或登录令牌过期 | [虚拟机与网络故障排查](docs/vm-troubleshooting.md) |
+| SSH 被拒绝或握手没有响应、出口超时、APT 连不上、桌面打不开或登录令牌过期 | [虚拟机与网络故障排查](docs/vm-troubleshooting.md) |
 | 确实需要浏览器授权或网页界面 | [可选的虚拟机浏览器与屏幕共享](docs/virtual-browser.md) |
 
 还没有 VM 或已授权出口？先了解 [云资源与费用](docs/aws-lightsail.md) 和 [账号、权限与数据安全](docs/beginner-safety.md)。启动器不会替你创建云资源、安装 Claude Code 或配置防火墙。
