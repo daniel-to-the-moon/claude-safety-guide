@@ -39,8 +39,8 @@
 <text x="890" y="392" class="small">DNS 分别处理。</text>
 <text x="890" y="440" class="sub">依赖 VM 内独立网络规则</text>
 <text x="890" y="470" class="small">需要在有恢复入口的隔离环境做故障演练验证。</text>
-<text x="890" y="780" class="small" fill="#1E7A4F">当前状态：设计与验证均未完成（见 #1）。</text>
+<text x="890" y="780" class="small" fill="#1E7A4F">当前状态：设计与验证均未完成（见 #15）。</text>
 <text x="890" y="810" class="small" fill="#1E7A4F">预检通过不能替代这项验收。</text>
 
-<text x="56" y="900" class="small">示意图，非真实截图；具体验收范围见 docs/network-checklist.md 与 issue #1。</text>
+<text x="56" y="900" class="small">示意图，非真实截图；具体验收范围见 docs/network-checklist.md 与 issue #15。</text>
 </svg>
