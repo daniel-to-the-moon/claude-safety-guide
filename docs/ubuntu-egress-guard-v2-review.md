@@ -31,7 +31,7 @@ The helper changes default-route state on physical links, but rollback only call
 
 ### 3. UDP sendto is not a reliable DROP test
 
-`check-guard` treats a successful UDP `sendto()` as proof that the packet was not blocked. Netfilter DROP is normally silent, so local send success does not prove that a packet left the interface. Conversely, a route/address error is not proof of firewall enforcement.
+`check-guard` treats a successful UDP `sendto()` as proof that a packet was not blocked. Netfilter DROP is normally silent, so local send success does not prove that a packet left the interface. Conversely, a route/address error is not proof of firewall enforcement.
 
 The test must use independent evidence, such as a dedicated nftables probe counter plus interface capture, and must distinguish route-unavailable from firewall-blocked.
 
@@ -111,3 +111,28 @@ The terminal echo around the second heredoc appears visually garbled in the past
 ## Invalid-batch atomicity check (2026-12-27)
 
 Inside a disposable network namespace, the user submitted a batch that created an `inet atomicity_test` table and then contained an invalid rule. nftables returned exit code 1 with a syntax error. A subsequent `nft list table inet atomicity_test` found no table. This confirms that this tested invalid batch did not leave the partially declared table behind. It does not replace tests of runtime packet filtering or rollback.
+
+
+## Additional live-VM observations (2026-12-27; read-only)
+
+### Underlay TCP and UDP traffic
+
+A 15-second capture on `enp0s3` with filter `tcp port 443 or udp port 41641` observed bidirectional TCP/443 traffic for the previously listed `tailscaled` TCP peers and bidirectional UDP traffic involving local UDP/41641. One inbound UDP datagram had remote source port 3478 and local destination port 41641. These observations establish that TCP/443 and UDP/41641 traffic was present on the underlay during this capture; they do not prove that every packet in the capture belongs to a particular Tailscale subsystem or that these are the only required ports.
+
+A subsequent `ss -uapn` showed the wildcard IPv4 and IPv6 UDP/41641 sockets owned by `tailscaled`. It also showed the local DNS stub sockets owned by `systemd-resolved`, DHCPv4 client traffic owned by NetworkManager (local UDP/68 to gateway UDP/67), and mDNS sockets owned by `avahi-daemon`. Do not infer that the observed remote UDP source port 3478 is a local listening port or authorize it globally.
+
+### DHCP and underlay link
+
+`enp0s3` was connected with IPv4 address `10.0.2.15/24`, gateway `10.0.2.2`, and configured DNS servers `198.18.0.2` and the LAN gateway. These are link configuration facts; they do not prove that application DNS queries use those resolvers. No DHCP configuration was changed.
+
+### IPv6 route selection and reachability
+
+For `2606:4700:4700::1111`, an unmarked IPv6 route lookup selected `tailscale0` in table 52 with the Tailscale IPv6 source address. The same lookup with mark `0x80000` selected the underlay interface `enp0s3`, gateway `fe80::2`, and the VM's underlay IPv6 source address. The main IPv6 table retains a router-advertised default route through `fe80::2`, while table 52 has a default route through `tailscale0`.
+
+A 12-second passive capture of IPv6 traffic on `enp0s3` observed zero packets. A three-probe IPv6 ping to `2606:4700:4700::1111` received no replies. During a separate ICMPv6 capture, two ICMPv6 Destination Unreachable / unreachable-route messages from `fe80::2` were observed, quoting destinations `2600:3c18::2000:3fff:fe80:3ebd` and `2403:2500:8000:1::e9a`. Those quoted destinations differ from the ping target, so the messages must not be attributed to that ping without further packet-level correlation.
+
+These observations establish a potential underlay IPv6 route and an observed gateway unreachable response for other quoted destinations. They do **not** establish successful IPv6 public egress, universal IPv6 blocking, or IPv6 leak protection. The v2 rules must explicitly define and test IPv6 behavior rather than relying on current gateway reachability.
+
+### Guard state and safety boundary
+
+The live VM still has no independent `inet egress_guard` table. All of the observations above were read-only or packet captures. No live firewall rules, DNS settings, routes, systemd units, Tailscale settings, or AWS Exit Node settings were changed. Live deployment remains unauthorized.
