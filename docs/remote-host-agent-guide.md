@@ -2,18 +2,18 @@
 
 目标：Mac 只负责显示和输入，Claude Code 在另一台电脑（现为 Windows 10）上运行。
 
-**状态：方案和脚本，尚未在真实的独立主机上完整部署过。** 防护脚本只在隔离的网络环境里测过加载、确认和撤销；真实结果要按[验收](#5-验收)逐项记录。
+**状态：方案和脚本，尚未在真实的独立主机上完整部署过。** 防护脚本只在隔离的网络环境里测过加载、确认和撤销；路线 B、C 的 Windows 命令没有实际运行过；真实结果要按[验收](#5-验收)逐项记录。
 
 > 仅供本人实际位于 [Claude 支持地区](https://support.claude.com/en/articles/8461763-where-can-i-access-claude)、使用本人账户和已授权网络的用户。固定出口不改变实际所在地。
 
 ## 选哪条路
 
-| | A. 清空后装 Ubuntu（推荐） | B. 保留 Windows |
-| --- | --- | --- |
-| 适合 | 电脑可以专门给 Claude Code 用 | 还要用 Windows，或暂时不能清空 |
-| 远程 | SSH，稳定，不受 Windows 更新影响 | 可以，但官方说明 Windows 远程主机测试较少 |
-| 出口防护 | 用本仓库的[防护脚本](../host/ubuntu/) | **本仓库没有可用的防护**；不要当作已隔离 |
-| 代价 | **清空整块硬盘** | 占用较多资源，可能因更新、休眠而断开 |
+| | A. 清空后装 Ubuntu | B. 直接用 Windows | C. Windows 里的 Ubuntu 虚拟机 |
+| --- | --- | --- | --- |
+| 适合 | 电脑专门给 Claude Code 用（首选） | 只要远程操作，不要求出口防护 | **Windows 要照常使用**，又需要出口防护 |
+| 远程 | SSH，不受 Windows 更新影响 | 可以，但官方说明 Windows 远程主机测试较少 | SSH 直接进虚拟机；Windows 睡眠或重启时断开 |
+| 出口防护 | 用本仓库的[防护脚本](../host/ubuntu/) | **本仓库没有可用的防护**；不要当作已隔离 | 同一套脚本，只保护虚拟机，不保护 Windows |
+| 代价 | **清空整块硬盘** | 可能因更新、休眠而断开 | 占用内存和磁盘；Hyper-V 可能影响其他虚拟机软件 |
 
 不建议双系统：远程时没法选择进入哪个系统。也不建议先用 WSL2：远程访问、开机自启和防护都要另外设计。
 
@@ -203,9 +203,103 @@ ssh claude-host '/etc/egress-guard/check-guard && curl -4fsS --max-time 10 https
 6. 从 Mac 使用：`ssh -t <Windows 主机> claude`，或用桌面版的 SSH 连接。桌面版连接 Windows 远程主机需要 v2.31226.0 或更新版本。
 7. 验收：重启 Windows 后**不登录桌面**，从 Mac 仍能连上并打开 Claude Code。终端方式断线后任务会中断，重新连接后用 `claude --continue` 接着聊。
 
+## 路线 C：保留 Windows，在虚拟机里运行
+
+Claude Code、Tailscale 和防护都只装在虚拟机里。**不在 Windows 上登录或运行 Claude**，那里的流量不受保护。
+
+### 不得影响 Windows 正常使用
+
+- 不清空或格式化任何磁盘，不改分区和启动项。虚拟机文件只放在使用者指定的盘（下面以 D 盘为例）。
+- 不在 Windows 上装 Tailscale 或 SSH 服务，不改它的网络、DNS、代理和防火墙。
+- 重启、开启 Windows 功能、改电源或 BIOS 设置前，都要先问人。
+
+### C1. 只读检查（Windows 上的 agent）
+
+用管理员 PowerShell：
+
+```powershell
+Get-ComputerInfo -Property OsName,OsVersion,CsTotalPhysicalMemory,HyperV*
+Get-Volume | Select-Object DriveLetter,FileSystem,Size,SizeRemaining
+Get-Partition | Select-Object DiskNumber,DriveLetter,Size
+Get-PhysicalDisk | Select-Object DeviceId,MediaType,Size,HealthStatus
+```
+
+`HyperVisorPresent` 为 `True` 时，其他 `HyperV*` 项为空是正常的。
+
+- 内存建议 16 GB 以上；8 GB 时两边都可能变慢，先告诉使用者。
+- D 盘建议空出 60 GB 以上，格式为 NTFS，最好是固态硬盘。
+- 专业版、企业版可用 [Hyper-V](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/get-started/install-hyper-v)；**家庭版不能装 Hyper-V**，改用 [VirtualBox](https://www.virtualbox.org/)。不要用非官方办法给家庭版安装 Hyper-V。
+- 问清是否在用安卓模拟器、其他虚拟机软件或带反作弊的游戏。在用就先停下，和使用者商量是否改用 VirtualBox。
+
+**到这里停下，报告结果，等使用者决定。**
+
+### C2. 创建虚拟机
+
+以下是 Hyper-V 的做法。VirtualBox 在图形界面中创建，内存、磁盘和位置相同；随 Windows 开机启动需要另外设置，本流程还没有覆盖。
+
+1. 按路线 A 第 1 步的方法下载并核对 Ubuntu 24.04 镜像，这里用**服务器版**，不需要 U 盘。
+2. 如果要在 BIOS 里开启 CPU 虚拟化，**【必须问人】** 并先确认使用者手上有 BitLocker 恢复密钥（如果启用了 BitLocker）。
+3. **【必须问人】** 开启 Hyper-V，需要重启一次。先请使用者保存工作：
+
+   ```powershell
+   Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V -All
+   ```
+
+4. **【必须问人】** 说明内存、磁盘和位置，同意后创建。16 GB 内存的电脑先分 4 GB，不够再加：
+
+   ```powershell
+   $iso = 'D:\ISO\<核对过的镜像文件名>.iso'
+   New-VM -Name claude-host -Generation 2 -MemoryStartupBytes 4GB -Path 'D:\VM' `
+     -NewVHDPath 'D:\VM\claude-host\disk.vhdx' -NewVHDSizeBytes 60GB -SwitchName 'Default Switch'
+   Set-VM -Name claude-host -StaticMemory -ProcessorCount 2 -AutomaticCheckpointsEnabled $false `
+     -AutomaticStartAction Start -AutomaticStopAction ShutDown
+   $dvd = Add-VMDvdDrive -VMName claude-host -Path $iso -Passthru
+   (Get-VMHost).SecureBootTemplates | Select-Object Name
+   Set-VMFirmware -VMName claude-host -SecureBootTemplate MicrosoftUEFICertificateAuthority -FirstBootDevice $dvd
+   Start-VM -Name claude-host
+   vmconnect.exe localhost claude-host
+   ```
+
+   如果列出的模板里没有 `MicrosoftUEFICertificateAuthority`，停下来报告，不要关闭安全启动。磁盘文件按实际用量增长，最多 60 GB。
+5. 由使用者在虚拟机窗口里安装 Ubuntu 并设置密码。安装程序里的“使用整个磁盘”指的是**虚拟磁盘**；先核对容量约为 60 GB，再继续。
+
+### C3. 远程、防护和安装
+
+在虚拟机里按路线 A 执行，“主机”都指这台虚拟机：
+
+1. 从第 2 步第 3 项开始：更新系统、安装软件、装 Tailscale 并选出口。
+2. 第 3 步配置 SSH。默认网络下，Mac 不能用局域网地址连虚拟机，所以 `HostName` 填**虚拟机的 Tailscale 地址**。Mac 也要由本人登录同一个 Tailscale 网络；Mac 不需要选出口节点。
+3. 第 4、5 步加载防护并验收。`apply` 前确认虚拟机窗口能打开，万一 SSH 断了可以从那里恢复。
+4. 验收通过后，按第 6 步安装和登录。服务器版没有浏览器：登录授权页会在别的设备上打开，那台设备的网络**不受**虚拟机防护，由使用者决定用哪台。
+
+### C4. 电源和额外验收
+
+**【必须问人】** 接通电源时不自动睡眠：`powercfg /change standby-timeout-ac 0`。先记下原来的设置，方便改回。不改也可以，但电脑睡眠时远程会断。
+
+- [ ] Windows 重启后**不登录桌面**，虚拟机自动启动，Mac 能通过 SSH 连上。
+- [ ] 虚拟机里的防护检查通过，出口符合预期。
+- [ ] Windows 的上网、打印机、NAS 和常用软件与之前一样。
+- [ ] 虚拟机运行时，Windows 日常使用没有明显变慢。
+- [ ] 电脑睡眠再唤醒后，虚拟机的 SSH、出口和防护检查恢复正常。
+
+### C5. 退回
+
+**【必须问人】** 删除前确认数据已迁移。关闭并移除虚拟机后，它的磁盘文件仍会留在 `D:\VM`，需要核对路径后另行删除。不再需要 Hyper-V 时，在“启用或关闭 Windows 功能”里关掉并重启。
+
 ## 怎样让 agent 开始
 
-在 Windows 电脑的 agent 里粘贴：
+在 Windows 电脑的 agent 里粘贴。
+
+Windows 要照常使用（路线 C）：
+
+```text
+阅读 https://github.com/daniel-to-the-moon/claude-safety-guide/blob/main/docs/remote-host-agent-guide.md
+按“给 agent 的规则”执行，走路线 C，只做 C1 的只读检查。
+Windows 要照常使用，虚拟机只能放在 D 盘。
+把结果和建议告诉我，然后停下来。不要安装软件、改设置、重启或改分区。
+```
+
+电脑可以清空（路线 A）：
 
 ```text
 阅读 https://github.com/daniel-to-the-moon/claude-safety-guide/blob/main/docs/remote-host-agent-guide.md
