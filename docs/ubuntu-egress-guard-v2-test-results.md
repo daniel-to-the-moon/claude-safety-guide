@@ -70,3 +70,15 @@ Passed 29/29
 - A kernel-generated IPv6 packet added one to `guard:allow-ipv6-nd` during case 12; assertions still rely on the targeted counter and peer capture. Rules are reloaded and refilled per case to keep deltas attributable.
 - Timed rollback (systemd timer) and boot ordering on a real reboot were not tested.
 - No live rules, DNS, routes, systemd units, Tailscale settings or AWS Exit Node settings were changed.
+
+## check-guard behaviour check (2026-12-27)
+
+`host/ubuntu/check-guard` was run inside a temporary namespace with the production ruleset and production `allow-tailscaled` (the live `tailscaled.service` cgroup path exists, so the fill rule loaded there):
+
+| Scenario | Output | Exit |
+|---|---|---|
+| Guard loaded, `underlay_tailscaled` filled | `tailscaled 底层例外：已安装`; `enp0s3 IPv4 443：已拦截（drop 计数 +1）`; `enp0s3 IPv4 DNS：已拦截（drop 计数 +1）`; `通过` | 0 |
+| Guard loaded, `underlay_tailscaled` emptied | `tailscaled 例外未安装：underlay_tailscaled 链为空（allow-tailscaled 未运行？）` | 1 |
+| Guard table deleted | `防护未加载：找不到 inet egress_guard 表` | 1 |
+
+The IPv6 probe reported `没有 IPv6，跳过` because the temporary namespace had no IPv6 address on its veth.

@@ -139,7 +139,7 @@ The live VM still has no independent `inet egress_guard` table. All of the obser
 
 ## Isolated v2 ruleset test results (2026-12-27)
 
-The v2 candidate ruleset (`host/ubuntu/egress-guard.v2.nft` plus `host/ubuntu/allow-tailscaled.v2`) was tested with the harness in `host/ubuntu/tests/` on the target VM. Full case-by-case evidence is in `docs/ubuntu-egress-guard-v2-test-results.md`.
+The v2 ruleset (`host/ubuntu/egress-guard.nft` plus `host/ubuntu/allow-tailscaled`) was tested with the harness in `host/ubuntu/tests/` on the target VM. Full case-by-case evidence is in `docs/ubuntu-egress-guard-v2-test-results.md`.
 
 Result: **29/29 isolated cases passed**. No live firewall, DNS, route, systemd, Tailscale or AWS changes were made.
 
@@ -153,13 +153,13 @@ What the isolated run established:
 - DHCPv4 UDP 68 to 67 is accepted; other tuples are dropped.
 - IPv6 RS/NS/NA with hop limit 255 are accepted; ICMPv6 echo and NS with a wrong hop limit are dropped.
 - Loading the unmodified production ruleset twice is idempotent (two chains, six rules in `output`, empty `underlay_tailscaled`, identical listing).
-- Running the `allow-tailscaled.v2` fill step adds exactly one cgroup rule; reloading the ruleset empties the chain again, so the fill step must run after every load (fail-closed in between).
+- Running the `allow-tailscaled` fill step adds exactly one cgroup rule; reloading the ruleset empties the chain again, so the fill step must run after every load (fail-closed in between).
 - Running the fill step with a non-existent cgroup path fails atomically with `cgroupv2 path fails: No such file or directory` and leaves the existing chain rule intact.
 - Deleting `inet egress_guard` removes only the guard table; an unrelated table is unchanged.
 - The production cgroup path matches the live `tailscaled` cgroup (`/system.slice/tailscaled.service`).
 
-Boot-ordering issue addressed: nftables 1.0.9 validates the `socket cgroupv2` path when the rule is loaded. The main ruleset no longer contains that path, so it can load before `tailscaled.service` creates its cgroup; the cgroup rule is installed into the `underlay_tailscaled` chain by `allow-tailscaled.v2` when the unit's cgroup exists. The installer and systemd unit wiring for this is still pending.
+Boot-ordering issue addressed: nftables 1.0.9 validates the `socket cgroupv2` path when the rule is loaded. The main ruleset no longer contains that path, so it can load before `tailscaled.service` creates its cgroup; the cgroup rule is installed into the `underlay_tailscaled` chain by `allow-tailscaled` when the unit's cgroup exists. The installer, systemd unit wiring and self-check were adapted in the repository and covered by a stubbed installer-logic test (`host/ubuntu/tests/test_install.sh`, 18/18 checks: apply order, timer before load, refill after reload, drop-in contents, rollback cleanup, no resolvectl/tunnel-dns).
 
 Pre-deployment read-only checks on the live VM (no rules loaded): no `inet egress_guard` table, no prior `/etc/egress-guard` installation, `tailscaled` active with its cgroup present, exit node online, SSH management sessions on Tailscale addresses, VirtualBox GUI console with GDM autologin for `daniel`, and `sudo nft delete table inet egress_guard` available as the rollback command. Details are in `docs/ubuntu-egress-guard-v2-design.md` section 13.
 
-Known limitations and unfinished items are listed in `docs/ubuntu-egress-guard-v2-design.md` section 14. In short: the tests are namespace simulations (substituted cgroup scope for traffic cases, simulated DNS/DHCP/SSH), the installer and units are not yet adapted to v2, `check-guard` still uses the UDP `sendto()` heuristic, and the live deployment gate (VirtualBox console recovery end to end, real SSH continuity, timed rollback, explicit approval) is still open.
+Known limitations and unfinished items are listed in `docs/ubuntu-egress-guard-v2-design.md` section 14. In short: the tests are namespace simulations (substituted cgroup scope for traffic cases, simulated DNS/DHCP/SSH), installer, units and `check-guard` are adapted and logic-tested but never run live, and the live deployment gate (VirtualBox console recovery end to end, real SSH continuity, timed rollback, explicit approval) is still open.

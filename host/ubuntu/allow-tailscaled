@@ -1,7 +1,14 @@
 #!/bin/sh
-# tailscaled 每次启动后 cgroup 会变，需要重新放行。由 tailscaled 的 ExecStartPre 调用。
+# allow-tailscaled.v2 — install the tailscaled underlay exception.
+#
+# Must run AFTER egress-guard.v2.nft has been loaded (which creates the empty
+# underlay_tailscaled chain) and AFTER the tailscaled.service cgroup exists
+# (nft validates socket cgroupv2 paths at rule load time). tailscaled.service
+# ExecStartPre runs inside the unit's own cgroup, so the path exists there.
+# Also re-run after every guard reload, because reload recreates the table and
+# empties the chain.
 set -eu
 nft -f - <<'RULES'
-flush chain inet egress_guard underlay_vpn
-add rule inet egress_guard underlay_vpn socket cgroupv2 level 2 "system.slice/tailscaled.service" counter accept
+flush chain inet egress_guard underlay_tailscaled
+add rule inet egress_guard underlay_tailscaled socket cgroupv2 level 2 "system.slice/tailscaled.service" counter accept comment "guard:allow-tailscaled-underlay"
 RULES
