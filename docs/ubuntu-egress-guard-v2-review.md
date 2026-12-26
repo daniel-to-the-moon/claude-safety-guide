@@ -106,3 +106,8 @@ The user ran `sudo unshare --net` successfully. Inside the new namespace, only t
 Inside a disposable `unshare --net` namespace, the user tested the existing batch pattern (`table inet egress_guard`, `delete table inet egress_guard`, then recreate the table with an OUTPUT chain). Both reported nft command exit codes were 0, and the final listed table contained exactly one OUTPUT chain with the expected loopback accept and counter/drop rule.
 
 The terminal echo around the second heredoc appears visually garbled in the pasted transcript, so this is provisional evidence that the tested batch succeeded, not a full validation of the repository's complete ruleset or installer. Repeat-load behavior of the exact production file, malformed-batch atomicity, packet/counter behavior, cgroup runtime matching, and rollback remain untested. The namespace exited after the test; the live host firewall was not changed.
+
+
+## Invalid-batch atomicity check (2026-12-27)
+
+Inside a disposable network namespace, the user submitted a batch that created an `inet atomicity_test` table and then contained an invalid rule. nftables returned exit code 1 with a syntax error. A subsequent `nft list table inet atomicity_test` found no table. This confirms that this tested invalid batch did not leave the partially declared table behind. It does not replace tests of runtime packet filtering or rollback.
