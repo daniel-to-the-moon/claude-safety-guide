@@ -1,6 +1,6 @@
 # Ubuntu VM Egress Guard v2 — Minimal Viable Path for Safe Claude Code Use
 
-Status: **live trial executed on 2026-12-27 with explicit user authorization; applied, confirmed and reboot-verified on the target VM** (see "Live trial record" below).
+Status: **live trial executed on 2026-12-27 with explicit user authorization; applied, confirmed, reboot-verified and authenticated end-to-end (`claude -p` -> `GUARD_OK`) on the target VM** (see "Live trial record" below).
 
 ## Goal
 
@@ -71,6 +71,10 @@ Post-reboot verification (02:21-02:25, fresh SSH session):
   - `claude -p ...` without login prints `Not logged in · Please run /login`; `ANTHROPIC_API_KEY=sk-ant-invalid-acceptance-test claude -p ...` prints `Invalid API key · Fix external API key`; `curl -X POST https://api.anthropic.com/v1/messages` (no key) returns HTTP 401 `authentication_error` with a `request_id` from `160.79.104.10`.
   - During these probes `guard:allow-tunnel` kept rising (30746 -> 30952 packets) while `guard:drop-everything-else` stayed at 530, i.e. Claude Code's traffic leaves through `tailscale0`/exit node and nothing hits the underlay drop rule.
   - Remaining step: a real Claude account login (`claude` -> `/login` on the VM desktop, `claude setup-token`, or an `ANTHROPIC_API_KEY` for `daniel`); no credentials were provided, so no authenticated completion has been run yet.
+- Authenticated acceptance (03:08-03:12):
+  - Login IP consistency: the OAuth authorization was deliberately performed in **Firefox inside the VM** (opened on the VM desktop, traffic via `tailscale0`/exit node), not in the Windows host browser. Windows host egress is `<windows-host-ip>` (Los Angeles, US) and its Tailscale exit node is off, whereas the VM egress is `<exit-node-ip>` (Kuala Lumpur, Malaysia, supported region); using the host browser would have recorded a US login IP for a session whose API calls come from Malaysia. VM timezone `Asia/Shanghai` (+0800) matches Kuala Lumpur's offset.
+  - `claude setup-token` in a tmux session as `daniel` produced a 1-year OAuth token; stored at `/home/daniel/.claude/oauth_token` (mode 600, owner `daniel`) and exported as `CLAUDE_CODE_OAUTH_TOKEN` from `~/.bashrc` and `~/.profile`; the tmux session was then closed.
+  - `claude -p "Reply with exactly: GUARD_OK"` -> `GUARD_OK` (exit 0); `claude -p "Reply with exactly: SECOND_OK"` -> `SECOND_OK`. Across the second call `guard:allow-tunnel` rose 83286 -> 83403 packets while `guard:drop-everything-else` stayed at 745 (unchanged), and `check-guard` still prints `通过`.
 
 ### Boot-hang incident (not caused by the guard)
 
