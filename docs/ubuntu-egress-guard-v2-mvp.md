@@ -67,7 +67,10 @@ Post-reboot verification (02:21-02:25, fresh SSH session):
 - Unprivileged checks as `daniel`:
   - default path (through the exit node over `tailscale0`): `curl https://example.com/` -> HTTP 200 from a CDN address, `ping 8.8.8.8` succeeds (~324 ms round trip, exit-node latency);
   - forced onto the physical underlay via source address: `curl --interface <enp0s3-ip> https://example.com/` and `curl --interface <enp0s3-ip> http://9.9.9.9/` both time out (exit 28) with no bytes returned, while `guard:drop-everything-else` rose from 237 to 286 packets.
-- Not done: Claude Code itself was not started because neither `node`, `npm` nor `claude` is installed on the VM.
+- Claude Code toolchain (02:52-02:56): Node.js `v26.15.1` LTS installed from the official tarball with SHA-256 verification into `/usr/local/lib/nodejs/node-v26.15.1-linux-x64` (symlinks `node`/`npm`/`npx`/`corepack` in `/usr/local/bin`); Claude Code `2.1.358` installed as `daniel` with the official native installer (`curl -fsSL https://claude.ai/install.sh | bash`) at `/home/daniel/.local/bin/claude`, and `~/.local/bin` added to `daniel`'s `~/.bashrc`.
+  - `claude -p ...` without login prints `Not logged in · Please run /login`; `ANTHROPIC_API_KEY=sk-ant-invalid-acceptance-test claude -p ...` prints `Invalid API key · Fix external API key`; `curl -X POST https://api.anthropic.com/v1/messages` (no key) returns HTTP 401 `authentication_error` with a `request_id` from `160.79.104.10`.
+  - During these probes `guard:allow-tunnel` kept rising (30746 -> 30952 packets) while `guard:drop-everything-else` stayed at 530, i.e. Claude Code's traffic leaves through `tailscale0`/exit node and nothing hits the underlay drop rule.
+  - Remaining step: a real Claude account login (`claude` -> `/login` on the VM desktop, `claude setup-token`, or an `ANTHROPIC_API_KEY` for `daniel`); no credentials were provided, so no authenticated completion has been run yet.
 
 ### Boot-hang incident (not caused by the guard)
 

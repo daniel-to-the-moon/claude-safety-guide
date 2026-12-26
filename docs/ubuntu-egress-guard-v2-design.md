@@ -248,4 +248,6 @@ Unfinished items before any live trial:
 
 See `docs/ubuntu-egress-guard-v2-mvp.md` for the minimal deployment procedure, acceptance steps and the **live trial record (2026-12-27)**. Summary: the repository contains the complete v2 set (rules, fill helper, service unit, installer, self-check) and the isolated evidence (29/29 netns cases, 18/18 installer-logic checks). The authorized live trial was executed on 2026-12-27: `apply` with the 5-minute automatic rollback window, verification from a second SSH session, `confirm`, and a reboot test that passed on the second boot (the first boot hung in a pre-existing, guard-independent kernel RCU stall during udev coldplug; see the MVP doc "Boot-hang incident"). Post-reboot the guard loads at 4.6 s before `network-pre.target`, the `tailscaled` underlay exception is re-installed by `ExecStartPre`, `check-guard` passes, DNS and HTTPS via the exit node work, and unprivileged traffic forced onto `enp0s3` is dropped.
 
-Nothing in this section authorizes further live changes (kernel/VM update, DHCPv6/MLD rules, or installing Claude Code).
+Node.js v26.15.1 LTS and Claude Code 2.1.358 were then installed on the VM; a headless `claude -p` call reaches the Anthropic API through the exit node and fails only on missing login (`Not logged in · Please run /login`), so the last remaining step is a real Claude account login or API key for `daniel`.
+
+Nothing in this section authorizes further live changes (kernel/VM update, DHCPv6/MLD rules, or account login).
