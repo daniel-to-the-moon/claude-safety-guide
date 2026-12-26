@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""强制从每个普通网卡直连，必须被防火墙当场拒绝。规则有效时没有包发出。退出码 0 = 通过。"""
+"""Verify the egress guard is loaded, the tailscaled underlay exception is
+installed, and direct underlay probes from an ordinary process are dropped.
+
+Evidence is the guard's own drop counter delta (nftables OUTPUT hook), not the
+local sendto() result alone: DROP is silent, so sendto() success does not prove
+a packet left the interface, while a counter increase proves the packet hit the
+guard's drop rule.
+
+Exit code 0 = pass.
+"""
 import errno
 import json
 import socket
@@ -7,38 +16,99 @@ import subprocess
 import sys
 
 SO_BINDTODEVICE = 25
+DROP_COMMENT = 'guard:drop-everything-else'
+CGROUP_RULE = 'socket cgroupv2 level 2 "system.slice/tailscaled.service"'
 NO_IPV6 = '没有 IPv6，跳过'
 
 
-def probe(nic, address, port, family):
+def run(args):
+    return subprocess.run(args, capture_output=True, text=True)
+
+
+def nft_json():
+    p = run(['nft', '-j', 'list', 'table', 'inet', 'egress_guard'])
+    if p.returncode != 0:
+        return None
+    try:
+        return json.loads(p.stdout)
+    except ValueError:
+        return None
+
+
+def drop_counter(data):
+    for obj in data.get('nftables', []):
+        rule = obj.get('rule')
+        if not rule or rule.get('comment') != DROP_COMMENT:
+            continue
+        for expr in rule.get('expr', []):
+            if 'counter' in expr:
+                return expr['counter']['packets']
+    return None
+
+
+def tailscaled_rule_installed():
+    p = run(['nft', 'list', 'chain', 'inet', 'egress_guard', 'underlay_tailscaled'])
+    if p.returncode != 0:
+        return False, p.stderr.strip()
+    return CGROUP_RULE in p.stdout, p.stdout.strip()
+
+
+def probe(nic, family, address, port):
     sock = socket.socket(family, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, SO_BINDTODEVICE, nic.encode())
-    target = (address, port) if family == socket.AF_INET else (address, port, 0, socket.if_nametoindex(nic))
     try:
-        sock.sendto(bytes(8), target)
+        target = (address, port) if family == socket.AF_INET else (address, port, 0, socket.if_nametoindex(nic))
+        sock.sendto(b'\0', target)
+        return 'sent'
     except PermissionError:
-        return '已拦截'
+        return 'blocked'
     except OSError as exc:
         if family == socket.AF_INET6 and exc.errno in (errno.ENETUNREACH, errno.EADDRNOTAVAIL):
             return NO_IPV6
-        return '无法判断（%s）' % exc.strerror
-    return '没有拦截'
+        return 'error: %s' % exc.strerror
+    finally:
+        sock.close()
 
 
 def main():
+    data = nft_json()
+    if data is None:
+        print('防护未加载：找不到 inet egress_guard 表')
+        return 1
+    before = drop_counter(data)
+    if before is None:
+        print('防护规则不完整：找不到 drop 计数器')
+        return 1
+    installed, chain_text = tailscaled_rule_installed()
+    if not installed:
+        print('tailscaled 例外未安装：underlay_tailscaled 链为空（allow-tailscaled 未运行？）')
+        print(chain_text)
+        return 1
+    print('tailscaled 底层例外：已安装')
+
     links = json.loads(subprocess.check_output(['ip', '-j', 'link', 'show', 'up']))
     nics = [link['ifname'] for link in links if link.get('ifname') not in (None, 'lo', 'tailscale0')]
     if not nics:
         print('找不到普通网卡，无法判断')
         return 1
+
     bad = 0
     for nic in nics:
-        for label, address, port, family in (('IPv4 443', '9.9.9.9', 443, socket.AF_INET),
-                                             ('IPv4 DNS', '9.9.9.9', 53, socket.AF_INET),
-                                             ('IPv6 本地链路', 'ff02::1', 49999, socket.AF_INET6)):
-            result = probe(nic, address, port, family)
-            bad += result not in ('已拦截', NO_IPV6)
-            print('%s %s：%s' % (nic, label, result))
+        for label, family, address, port in (('IPv4 443', socket.AF_INET, '9.9.9.9', 443),
+                                             ('IPv4 DNS', socket.AF_INET, '9.9.9.9', 53),
+                                             ('IPv6 本地链路', socket.AF_INET6, 'ff02::1', 49999)):
+            cur = drop_counter(nft_json() or {})
+            result = probe(nic, family, address, port)
+            after = drop_counter(nft_json() or {})
+            delta = 0 if cur is None or after is None else after - cur
+            if result == NO_IPV6:
+                print('%s %s：%s' % (nic, label, NO_IPV6))
+                continue
+            if result in ('sent', 'blocked') and delta >= 1:
+                print('%s %s：已拦截（drop 计数 +%d）' % (nic, label, delta))
+                continue
+            bad += 1
+            print('%s %s：没有拦截（sendto=%s, drop 计数 +%d）' % (nic, label, result, delta))
     print('通过' if not bad else '未通过：不要登录 Claude，先排查')
     return 1 if bad else 0
 
