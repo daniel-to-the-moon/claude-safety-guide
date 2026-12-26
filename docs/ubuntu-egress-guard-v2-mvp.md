@@ -1,6 +1,6 @@
 # Ubuntu VM Egress Guard v2 — Minimal Viable Path for Safe Claude Code Use
 
-Status: **ready for an authorized live trial. Nothing here has been applied to the live VM.**
+Status: **live trial executed on 2026-12-27 with explicit user authorization; applied, confirmed and reboot-verified on the target VM** (see "Live trial record" below).
 
 ## Goal
 
@@ -47,6 +47,40 @@ Preconditions: keep the current SSH session open; confirm the VirtualBox GUI con
 6. Reboot test: `sudo reboot`; after boot run `sudo /etc/egress-guard/check-guard`, verify a fresh SSH session and the same DNS/curl checks, and confirm `nft list chain inet egress_guard underlay_tailscaled` shows the cgroup rule (proves `tailscaled.service` `ExecStartPre` ran).
 7. Only after all of the above: start Claude Code as `daniel` and use it normally.
 
+## Live trial record (2026-12-27, authorized)
+
+The user authorized `apply` with the 5-minute automatic rollback window and accepted that existing SSH sessions stay up during the trial. All times are VM local time.
+
+1. `install.sh apply` at 02:08:58 loaded `inet egress_guard`, scheduled the `egress-guard-rollback` timer, filled `underlay_tailscaled` and `check-guard` passed (all three underlay probes blocked).
+2. From a new SSH session: existing sessions (`pts/2`, `pts/3`) intact; `getent hosts api.anthropic.com` resolved; `curl https://api.anthropic.com/` returned HTTP 404 from `160.79.104.10` (transport via tunnel); `ip route get 1.1.1.1` resolved to `dev tailscale0 table 52` (exit node); the `tailscaled` cgroup rule counter was increasing.
+3. `install.sh confirm` at 02:09:10 installed the three `ExecStartPre=/etc/egress-guard/allow-tailscaled` drop-ins, enabled and started `egress-guard.service`, refilled the exception, re-ran `check-guard` (passed) and stopped the rollback timer (no timers listed afterwards).
+4. Reboot test: the first `systemctl reboot` (02:09:43) hung during boot; see "Boot-hang incident" below. After recovery and a second boot (02:21), the VM came up in 27.064 s (`systemd-analyze`) and SSH was reachable within ~20 s.
+
+Post-reboot verification (02:21-02:25, fresh SSH session):
+
+- `egress-guard.service` `enabled` and `active`; `tailscaled` and `NetworkManager` active; no `egress*` timers.
+- Boot ordering from `journalctl -o short-monotonic`: `egress-guard.service` started 4.555 s, finished 4.641 s, `network-pre.target` reached 4.643 s, `NetworkManager` started 5.019 s, `tailscaled` started 5.737 s and finished 5.943 s.
+- `nft list table inet egress_guard`: `underlay_tailscaled` contains `socket cgroupv2 level 2 "system.slice/tailscaled.service" counter packets 510 bytes 90050 accept` (proves `tailscaled.service` `ExecStartPre` ran after boot); output chain has the full v2 rule set with the drop rule.
+- `check-guard`: `通过` (tailscaled exception installed; IPv4 443 drop +3, IPv4 DNS drop +1, IPv6 link-local drop +1).
+- `getent hosts api.anthropic.com` resolved (`2607:6bc0::10`); `curl https://api.anthropic.com/` returned HTTP 404 from `160.79.104.10`; `ip route get 1.1.1.1` -> `dev tailscale0 table 52 src <vm-tailnet-ip>`.
+- `tailscale status`: this node plus peers `<windows-host>`, `<exit-node>` (exit node, direct) and another node active.
+- Unprivileged checks as `daniel`:
+  - default path (through the exit node over `tailscale0`): `curl https://example.com/` -> HTTP 200 from a CDN address, `ping 8.8.8.8` succeeds (~324 ms round trip, exit-node latency);
+  - forced onto the physical underlay via source address: `curl --interface <enp0s3-ip> https://example.com/` and `curl --interface <enp0s3-ip> http://9.9.9.9/` both time out (exit 28) with no bytes returned, while `guard:drop-everything-else` rose from 237 to 286 packets.
+- Not done: Claude Code itself was not started because neither `node`, `npm` nor `claude` is installed on the VM.
+
+### Boot-hang incident (not caused by the guard)
+
+The first reboot after `confirm` never reached multi-user: the console stayed on the Ubuntu splash and SSH did not return. Recovery used the VirtualBox GUI: UEFI Boot Manager -> Ubuntu -> GRUB `c`/command line -> `linux (hd0,gpt2)/boot/vmlinuz-7.0.0-56-generic root=/dev/sda2 ro init=/bin/bash`, `initrd .../initrd.img-7.0.0-56-generic`, `boot`; `fsck` recovered the journal (clean afterwards), then `mount -o remount,rw /`, diagnostics, `sync; reboot -f`.
+
+Findings from the persistent journal (`journalctl -D /var/log/journal -b 0`, i.e. the hung boot):
+
+- At 02:09:44 the kernel raised `WARNING: kernel/rcu/tree_plugin.h:823 at rcu_sched_clock_irq` on CPU#1 in `(udev-worker)/430`, followed by `WARNING: kernel/rcu/tree_exp.h:803 at rcu_exp_handler` and `rcu: INFO: rcu_preempt detected expedited stalls on CPUs/tasks: { 1-...D } 62328 jiffies`.
+- The stack of the stalled `udev-worker` is a block-device read (`blkdev_read_iter` -> `filemap_read` -> `copy_page_to_iter` -> `rep_movs_alternative` -> page fault -> `__handle_mm_fault`/`do_anonymous_page`); it never left that path, so every `synchronize_rcu_expedited()` waiter blocked in D state: `umount` (snapd, processes 1076/1423), `e2scrub_all`, `polkitd`, `(s-daemon)`, `(control)`, `(d-logind)`, `(kManager)`. `snapd.service` then failed with `result 'timeout'`, and `org.freedesktop.login1`/`PolicyKit1` D-Bus activation timed out.
+- `egress-guard.service` started and finished normally at 02:09:44; no guard, nftables or tailscaled error appears in that boot, and the stalled task never touched the network stack.
+
+The same RCU warning pattern (`rcu_sched_clock_irq` on a `udev-worker`/`modprobe` CPU) is present in earlier boots of this VM from 2026-12-26 21:22/21:23, i.e. **before the guard existed**, and it also appeared once in the successful 02:21 boot (CPU#2, `udev-worker/406`) without any ill effect. Conclusion: this is a pre-existing, intermittent kernel/VirtualBox boot issue of the VM's 7.0.0-56-generic kernel during early udev coldplug block-device reads, not a property of the egress guard. If a boot hangs again, the same GRUB `init=/bin/bash` path recovers it; a kernel change or VM update is the real fix.
+
 ## Recovery
 
 - Immediate stopgap (SSH or VirtualBox console): `sudo nft delete table inet egress_guard`. This removes only the guard table; Tailscale and existing connections continue.
@@ -55,7 +89,8 @@ Preconditions: keep the current SSH session open; confirm the VirtualBox GUI con
 
 ## Residual risks and limits
 
-- No live apply has been performed; real DNS, DHCP renewal, SSH continuity under live rules and reboot ordering are still unverified until the trial above.
+- Live trial done: real DNS, SSH continuity (existing and new sessions), reboot ordering, `tailscaled` underlay exception and unprivileged-user drop/tunnel paths are verified. A real DHCPv4 broadcast renewal under live rules was not explicitly observed, and the VM's intermittent boot-time RCU stall (see "Boot-hang incident") is independent of the guard but can still hang a boot.
+- The exit node is what makes ordinary traffic work (everything from `daniel` defaults to `tailscale0`); the guard's job is to keep `enp0s3` usable only by `tailscaled`, DHCPv4 and IPv6 ND, so that a Tailscale/exit-node outage fails closed rather than leaking through the NAT underlay.
 - `check-guard` proves drops and exception presence; it does not prove Anthropic API reachability, hence the explicit `curl` step.
 - If Tailscale or the exit node is down, Claude Code will lose connectivity by design (fail-closed); restore Tailscale rather than weakening the guard.
 - IPv6 underlay is denied except ND; DHCPv6 and MLD are not allowed. If live observation shows either is required, add narrowly scoped rules and repeat the isolated tests.
