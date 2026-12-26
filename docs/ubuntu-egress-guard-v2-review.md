@@ -80,3 +80,17 @@ The observed cgroup-v2 path supports a narrowly scoped `tailscaled` socket-cgrou
 ## Current status
 
 This is a compatibility review and test specification, not an implementation or deployment approval. No live firewall changes have been made. The next code change must address DNS handling, exact-state rollback, nftables first-load/reload semantics, and observable DROP verification before a live VM trial is considered.
+
+
+## Target-platform syntax check (2026-12-27)
+
+The user ran the following read-only checks in the actual VirtualBox Ubuntu VM:
+
+- Kernel: `7.0.0-56-generic`
+- nftables userspace: `nftables v1.0.9 (Old Doc Yak #3)`
+- systemd: `255 (255.4-1ubuntu8.18)`
+- OS: `Ubuntu 24.04.5 LTS`
+
+A `sudo nft --check -f -` batch containing an `inet` OUTPUT chain, the proposed `socket cgroupv2 level 2 "system.slice/tailscaled.service"` expression, counters, and default-drop policy completed with no error output.
+
+This confirms that the supplied ruleset passed the local nftables check path on this target. It does **not** demonstrate packet filtering, counter behavior, cgroup socket matching at runtime, first-load/reload idempotency, rollback, or SSH continuity. No rules were loaded and no live firewall state was changed.
