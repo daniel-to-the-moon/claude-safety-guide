@@ -25,7 +25,11 @@ SRC_ROOT = os.path.dirname(BASE)  # .../v2
 PROD_RULES = os.path.join(SRC_ROOT, "egress-guard.v2.nft")
 if not os.path.exists(PROD_RULES):
     PROD_RULES = os.path.join(SRC_ROOT, "egress-guard.nft")
+ALLOW_SCRIPT = os.path.join(SRC_ROOT, "allow-tailscaled.v2")
+if not os.path.exists(ALLOW_SCRIPT):
+    ALLOW_SCRIPT = os.path.join(SRC_ROOT, "allow-tailscaled")
 TEST_RULES = os.path.join(WORK, "egress-guard.test.nft")
+TEST_ALLOW = os.path.join(WORK, "allow-tailscaled.test")
 PEER_LOG = os.path.join(WORK, "peer.log")
 PROBE_OUT = os.path.join(WORK, "probe.json")
 RESULTS_JSON = os.path.join(WORK, "results.json")
@@ -84,6 +88,18 @@ def load_rules(path):
 
 def rollback_guard():
     ns_sh(NS_S, ["nft", "delete", "table", "inet", "egress_guard"])
+
+
+def fill_chain(script=None):
+    """Install the tailscaled cgroup exception into underlay_tailscaled.
+
+    Mirrors allow-tailscaled.v2: the main ruleset no longer carries the
+    cgroup path so it can load before the service cgroup exists.
+    """
+    p = ns_sh(NS_S, ["sh", script or TEST_ALLOW])
+    if p.returncode != 0:
+        raise RuntimeError("allow-tailscaled fill failed: " + p.stderr)
+    return p
 
 
 # ---------------------------------------------------------------- peer helpers
@@ -224,6 +240,7 @@ def fresh():
     p = load_rules(TEST_RULES)
     if p.returncode != 0:
         raise RuntimeError("test ruleset reload failed: " + p.stderr)
+    fill_chain()
     last = None
     stable = 0
     deadline = time.time() + 4.0
@@ -257,7 +274,10 @@ def run_matrix():
     while time.time() < deadline and not os.path.exists(state):
         time.sleep(0.05)
     pre = json.load(open(state)) if os.path.exists(state) else {}
-    load_rules(TEST_RULES)
+    lp_load = load_rules(TEST_RULES)
+    if lp_load.returncode != 0:
+        raise RuntimeError("test ruleset load failed: " + lp_load.stderr)
+    fill_chain()
     with open(go, "w", encoding="utf-8") as f:
         f.write("go")
     lp.wait(timeout=15)
@@ -526,11 +546,40 @@ def run_reload_and_rollback():
     out2 = ns_sh(NS_S, ["nft", "list", "table", "inet", "egress_guard"]).stdout
     rules_lines = [l for l in out2.splitlines() if "guard:" in l]
     chains = len(re.findall(r"^\s*chain \w+ \{", out2, re.M))
-    ok = p1.returncode == 0 and p2.returncode == 0 and out1 == out2 and len(rules_lines) == 6 and chains == 1
+    ok = (p1.returncode == 0 and p2.returncode == 0 and out1 == out2
+          and len(rules_lines) == 6 and chains == 2 and "underlay_tailscaled" in out2)
     record("production-ruleset-first-load-and-repeat-load", ok,
-           "first load rc=0, second load rc=0, identical listing, 1 chain, 6 guard rules",
+           "first load rc=0, second load rc=0, identical listing, 2 chains, 6 guard rules, empty underlay_tailscaled chain",
            "rc1=%s rc2=%s identical=%s chains=%s guard_rules=%s" % (p1.returncode, p2.returncode, out1 == out2, chains, len(rules_lines)),
            {"load1_stderr": p1.stderr, "load2_stderr": p2.stderr})
+
+    # allow-tailscaled fills the chain; a reload must empty it again (fail-closed until refill)
+    fill_chain()
+    out_filled = ns_sh(NS_S, ["nft", "list", "table", "inet", "egress_guard"]).stdout
+    filled_once = out_filled.count("guard:allow-tailscaled-underlay") == 1
+    p3 = load_rules(PROD_RULES)
+    out_reload = ns_sh(NS_S, ["nft", "list", "table", "inet", "egress_guard"]).stdout
+    emptied = "guard:allow-tailscaled-underlay" not in out_reload and "underlay_tailscaled" in out_reload
+    ok = filled_once and p3.returncode == 0 and emptied
+    record("allow-tailscaled-fill-and-reload-empties-chain", ok,
+           "fill adds exactly one cgroup rule; reload rc=0 and leaves underlay_tailscaled empty again",
+           "filled_once=%s reload_rc=%s chain_emptied=%s" % (filled_once, p3.returncode, emptied), {})
+
+    # allow-tailscaled with a cgroup path that does not exist must fail atomically
+    fill_chain()
+    absent = os.path.join(WORK, "allow-tailscaled.absent")
+    with open(ALLOW_SCRIPT, encoding="utf-8") as f:
+        allow_text = f.read()
+    with open(absent, "w", encoding="utf-8") as f:
+        f.write(allow_text.replace(CGROUP_PROD, "system.slice/egress-absent.scope"))
+    p4 = ns_sh(NS_S, ["sh", absent])
+    out_after_fail = ns_sh(NS_S, ["nft", "list", "table", "inet", "egress_guard"]).stdout
+    kept = out_after_fail.count("guard:allow-tailscaled-underlay") == 1
+    ok = p4.returncode != 0 and "cgroupv2 path fails" in p4.stderr and kept
+    record("allow-tailscaled-absent-cgroup-fails-atomically", ok,
+           "absent cgroup path -> non-zero exit with cgroupv2 path error; existing chain rule unchanged",
+           "rc=%s err_has_cgroupv2=%s existing_rule_kept=%s" % (p4.returncode, "cgroupv2 path fails" in p4.stderr, kept),
+           {"stderr": p4.stderr.strip()})
 
     # rollback
     rb = ns_sh(NS_S, ["nft", "delete", "table", "inet", "egress_guard"])
@@ -554,13 +603,16 @@ def live_cgroup_check():
                 cg = f.read().strip()
         except OSError:
             pass
+    with open(ALLOW_SCRIPT, encoding="utf-8") as f:
+        allow_text = f.read()
     with open(PROD_RULES, encoding="utf-8") as f:
         rules_text = f.read()
     path = "/" + CGROUP_PROD
-    ok = path in cg and ('"%s"' % CGROUP_PROD) in rules_text
-    record("production-rule-cgroup-path-matches-live-tailscaled", ok,
-           "live tailscaled cgroup == /system.slice/tailscaled.service and rule uses same level-2 path",
-           "tailscaled_pid=%s cgroup=%r rule_contains=%s" % (pid, cg, ('"%s"' % CGROUP_PROD) in rules_text), {})
+    ok = path in cg and ('"%s"' % CGROUP_PROD) in allow_text and "underlay_tailscaled" in rules_text
+    record("production-cgroup-path-matches-live-tailscaled", ok,
+           "live tailscaled cgroup == /system.slice/tailscaled.service, allow script uses same level-2 path, ruleset jumps to underlay_tailscaled",
+           "tailscaled_pid=%s cgroup=%r allow_contains=%s ruleset_chain=%s" % (
+               pid, cg, ('"%s"' % CGROUP_PROD) in allow_text, "underlay_tailscaled" in rules_text), {})
 
 
 def write_results():
@@ -592,11 +644,18 @@ def main():
         shutil.copy2(PROD_RULES, rules_dst)
     with open(PROD_RULES, encoding="utf-8") as f:
         prod = f.read()
-    if prod.count(CGROUP_PROD) != 1:
-        print("unexpected cgroup path occurrences in production ruleset", file=sys.stderr)
+    if CGROUP_PROD in prod:
+        print("main ruleset must not contain the cgroup path (boot-safe dynamic chain)", file=sys.stderr)
+        return 1
+    with open(ALLOW_SCRIPT, encoding="utf-8") as f:
+        allow = f.read()
+    if allow.count(CGROUP_PROD) != 1:
+        print("unexpected cgroup path occurrences in allow script", file=sys.stderr)
         return 1
     with open(TEST_RULES, "w", encoding="utf-8") as f:
-        f.write(prod.replace(CGROUP_PROD, CGROUP_TEST))
+        f.write(prod)
+    with open(TEST_ALLOW, "w", encoding="utf-8") as f:
+        f.write(allow.replace(CGROUP_PROD, CGROUP_TEST))
     try:
         setup()
         start_daemons()

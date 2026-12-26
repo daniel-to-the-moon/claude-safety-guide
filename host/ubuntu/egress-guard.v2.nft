@@ -14,25 +14,41 @@
 # Rules (first match wins):
 #   1. lo                         -> accept (local DNS stub and other local services)
 #   2. tailscale0                 -> accept (IPv4 + IPv6 tunnel traffic, incl. Tailscale DNS)
-#   3. enp0s3 + tailscaled cgroup -> accept (daemon underlay control/peer traffic, IPv4 + IPv6)
+#   3. enp0s3 -> jump underlay_tailscaled
+#                                   -> accept only sockets in the tailscaled service cgroup
+#                                      (rule is installed by allow-tailscaled.v2 when the
+#                                       service cgroup exists; see boot note below)
 #   4. enp0s3 + UDP 68 -> 67      -> accept (DHCPv4 client renewal, NetworkManager)
 #   5. enp0s3 + ICMPv6 ND types   -> accept (RS/NS/NA with hop limit 255 only)
 #   6. everything else            -> count and drop (policy drop + explicit counter)
 #
+# Boot note: nftables 1.0.9 validates a socket cgroupv2 path when the rule is
+# loaded and fails if the cgroup does not exist yet. Therefore this file does
+# NOT contain the tailscaled cgroup rule. It loads with an empty
+# underlay_tailscaled chain; tailscaled.service's ExecStartPre (or the
+# installer right after loading this file) runs allow-tailscaled.v2 to fill the
+# chain once the service cgroup exists. Until then tailscaled underlay traffic
+# is dropped (fail-closed), never allowed.
+#
 # Re-running this file is idempotent: the table is deleted and recreated in a
-# single transaction, so no duplicate chains or rules accumulate.
+# single transaction, so no duplicate chains or rules accumulate. Note that a
+# reload also empties underlay_tailscaled, so allow-tailscaled.v2 must run
+# again after every reload.
 # Rollback is a single command: nft delete table inet egress_guard
 
 table inet egress_guard
 delete table inet egress_guard
 
 table inet egress_guard {
+    chain underlay_tailscaled {
+    }
+
     chain output {
         type filter hook output priority 5; policy drop;
 
         oifname "lo" counter accept comment "guard:allow-loopback"
         oifname "tailscale0" counter accept comment "guard:allow-tunnel"
-        oifname "enp0s3" socket cgroupv2 level 2 "system.slice/tailscaled.service" counter accept comment "guard:allow-tailscaled-underlay"
+        oifname "enp0s3" counter jump underlay_tailscaled comment "guard:jump-tailscaled-underlay"
         oifname "enp0s3" meta l4proto udp udp sport 68 udp dport 67 counter accept comment "guard:allow-dhcpv4"
         oifname "enp0s3" icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } icmpv6 code 0 ip6 hoplimit 255 counter accept comment "guard:allow-ipv6-nd"
         counter drop comment "guard:drop-everything-else"
