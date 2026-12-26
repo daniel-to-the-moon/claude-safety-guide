@@ -149,3 +149,72 @@ No live apply, systemd enablement, DNS change, route change, or AWS change is au
 ## 10. Approval requested
 
 Review the recommended service-cgroup-scoped underlay exception and the packet-policy model above. Approval of this document will authorize preparation and isolated testing of a candidate ruleset only. It will **not** authorize applying rules to the live VM.
+
+## 11. v2 candidate ruleset (draft, isolated-tested only)
+
+Candidate file: `host/ubuntu/egress-guard.v2.nft`. It is a draft for isolated testing only: `install.sh`, the systemd units, `check-guard`, `tunnel-dns` and `allow-tailscaled` are unchanged, and nothing was loaded into the live VM.
+
+```nft
+table inet egress_guard
+delete table inet egress_guard
+
+table inet egress_guard {
+    chain output {
+        type filter hook output priority 5; policy drop;
+
+        oifname "lo" counter accept comment "guard:allow-loopback"
+        oifname "tailscale0" counter accept comment "guard:allow-tunnel"
+        oifname "enp0s3" socket cgroupv2 level 2 "system.slice/tailscaled.service" counter accept comment "guard:allow-tailscaled-underlay"
+        oifname "enp0s3" meta l4proto udp udp sport 68 udp dport 67 counter accept comment "guard:allow-dhcpv4"
+        oifname "enp0s3" icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } icmpv6 code 0 ip6 hoplimit 255 counter accept comment "guard:allow-ipv6-nd"
+        counter drop comment "guard:drop-everything-else"
+    }
+}
+```
+
+### Rule order
+
+| Priority | Match | Verdict | Rationale |
+|---|---|---|---|
+| 1 | `oifname "lo"` | accept | Local stub DNS and other loopback services. |
+| 2 | `oifname "tailscale0"` | accept | All ordinary IPv4 and IPv6 traffic through the tunnel, including the Tailscale DNS path. No hard-coded resolver. |
+| 3 | `oifname "enp0s3"` + `socket cgroupv2 level 2 "system.slice/tailscaled.service"` | accept | Only the Tailscale daemon's own sockets may use the underlay, for both address families and any TCP/UDP port. Process-scoped, not port-scoped. |
+| 4 | `oifname "enp0s3"` + UDP 68 to 67 | accept | Exact DHCPv4 client renewal tuple for NetworkManager. |
+| 5 | `oifname "enp0s3"` + ICMPv6 `nd-router-solicit` / `nd-neighbor-solicit` / `nd-neighbor-advert`, code 0, hop limit 255 | accept | Minimal IPv6 link maintenance (SLAAC, DAD, neighbor discovery). |
+| 6 | everything else | count and drop | Default-deny for any other underlay egress, both IPv4 and IPv6. |
+
+### Design notes
+
+- **No conntrack acceptance anywhere.** The ruleset contains no `ct state` expression. Interface and process authorization are evaluated before any connection state, so an underlay connection opened before the table was loaded is cut off at load time rather than preserved (verified in isolated test 1).
+- **Static cgroup rule replaces the dynamic `allow-tailscaled` chain.** `socket cgroupv2` is evaluated per packet against the socket's cgroup, so no refresh is required when `tailscaled` restarts. `allow-tailscaled` becomes obsolete under this design; installer and unit changes are pending.
+- **Load-time cgroup path check.** On nftables 1.0.9, `nft -f` fails with `cgroupv2 path fails: No such file or directory` if the referenced cgroup path does not exist when the ruleset is loaded. On boot, `system.slice/tailscaled.service` may not exist yet when `egress-guard.service` runs, so deployment must either order the load after the cgroup exists, pre-create it, or keep a dynamic chain. This is an open item (section 13).
+- **IPv4 and IPv6 are handled separately.** `tailscale0` accepts both families. On `enp0s3`, IPv4 is limited to the tailscaled cgroup and DHCPv4; IPv6 is limited to the tailscaled cgroup and the ND types above. Protection never depends on the current IPv6 gateway being unreachable.
+- **DNS is untouched.** No `resolvectl` call and no hard-coded DNS server. Tunnel DNS traffic is covered by rule 2; any underlay DNS is dropped by rule 6.
+- **Idempotent load and single-command rollback.** `table` + `delete table` + re-create in one transaction makes reload idempotent with no duplicate chains or rules. Rollback is `nft delete table inet egress_guard`; no other table is touched.
+- **Observability.** Every rule has an explicit counter and a `guard:*` comment so tests can attribute drops and accepts.
+
+## 12. Isolated test results
+
+See `docs/ubuntu-egress-guard-v2-test-results.md`. 27/27 isolated checks passed in a disposable two-namespace topology on the target VM (Ubuntu 24.04.5, kernel 7.0.0-56-generic, nftables 1.0.9, systemd 255). No live rules were loaded.
+
+## 13. Known limitations and unfinished items
+
+Known limitations of the evidence:
+
+- Traffic tests ran in network namespaces with veth interfaces named `enp0s3` and `tailscale0`, not on the live underlay or tunnel. The live VM's interfaces, Tailscale routes and DNS were not exercised under the guard.
+- Authorized-cgroup traffic cases used a transient test cgroup path `system.slice/egress-test.scope` substituted for `system.slice/tailscaled.service`, because moving a probe process into the live `tailscaled.service` cgroup would touch the running daemon. The unmodified production ruleset was separately loaded and reloaded in the namespace, and its cgroup path was matched read-only against the live `tailscaled` cgroup (`/system.slice/tailscaled.service`).
+- DNS was tested as UDP/53 to a simulated resolver reachable only through the tunnel interface; real systemd-resolved/Tailscale resolution under the guard is untested.
+- DHCP was tested as a unicast UDP 68 to 67 packet; a real NetworkManager broadcast renewal was not exercised. DHCPv6 and MLD are not allowed on the underlay by this draft.
+- SSH was simulated with a TCP server bound to port 22 on the tunnel and underlay addresses; existing or new real SSH sessions under live rules were not tested.
+- Counter deltas are per-case (rules are reloaded and quiesced before each case), but kernel-generated packets can still add to unrelated counters; pass/fail relies on the specific guard counter plus peer-side packet capture.
+- Timed rollback via systemd timer was not tested; only manual table deletion in the namespace was.
+
+Unfinished items before any live trial:
+
+1. Adapt `install.sh`, `egress-guard.service`, `check-guard` and `tunnel-dns` to v2 (or explicitly drop `tunnel-dns` and `allow-tailscaled`). v2 does not modify DNS.
+2. Resolve the boot-ordering / cgroup-path-existence issue for the static cgroupv2 rule.
+3. Replace `check-guard`'s UDP `sendto()` heuristic with counter plus interface-capture evidence.
+4. Test the VirtualBox GUI console recovery path, real SSH continuity (existing and new session), timed rollback, and rollback of every file and unit on the live VM, only after explicit approval.
+5. Decide whether DHCPv6, MLD or additional ICMPv6 types are needed based on live observation, and add narrowly scoped rules only if proven necessary.
+
+Nothing in this section authorizes live deployment.

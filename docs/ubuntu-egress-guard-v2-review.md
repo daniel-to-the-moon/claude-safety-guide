@@ -136,3 +136,26 @@ These observations establish a potential underlay IPv6 route and an observed gat
 ### Guard state and safety boundary
 
 The live VM still has no independent `inet egress_guard` table. All of the observations above were read-only or packet captures. No live firewall rules, DNS settings, routes, systemd units, Tailscale settings, or AWS Exit Node settings were changed. Live deployment remains unauthorized.
+
+## Isolated v2 ruleset test results (2026-12-27)
+
+The v2 candidate ruleset (`host/ubuntu/egress-guard.v2.nft`) was tested with the harness in `host/ubuntu/tests/` on the target VM. Full case-by-case evidence is in `docs/ubuntu-egress-guard-v2-test-results.md`.
+
+Result: **27/27 isolated cases passed**. No live firewall, DNS, route, systemd, Tailscale or AWS changes were made.
+
+What the isolated run established:
+
+- An underlay TCP connection opened before the guard was loaded is cut off after load (no early conntrack accept).
+- An authorized cgroup can send TCP and UDP over the underlay, including IPv6 UDP; a sibling cgroup cannot.
+- Ordinary-cgroup IPv4 and IPv6 traffic bound to the underlay is dropped with the drop counter increasing and no packet observed at the peer.
+- Ordinary-cgroup IPv4/IPv6 traffic through the tunnel interface, including UDP/53 to a simulated tunnel-only resolver, is accepted.
+- Simulated SSH replies from port 22 are accepted via the tunnel and dropped via the underlay.
+- DHCPv4 UDP 68 to 67 is accepted; other tuples are dropped.
+- IPv6 RS/NS/NA with hop limit 255 are accepted; ICMPv6 echo and NS with a wrong hop limit are dropped.
+- Loading the unmodified production ruleset twice is idempotent (one chain, six rules, identical listing).
+- Deleting `inet egress_guard` removes only the guard table; an unrelated table is unchanged.
+- The production rule's cgroup path matches the live `tailscaled` cgroup (`/system.slice/tailscaled.service`).
+
+New finding for deployment: nftables 1.0.9 validates the `socket cgroupv2` path when the ruleset is loaded and fails with `cgroupv2 path fails: No such file or directory` if the cgroup does not exist yet. Boot ordering (guard loaded before `tailscaled.service` creates its cgroup) must be addressed before a live trial.
+
+Known limitations and unfinished items are listed in `docs/ubuntu-egress-guard-v2-design.md` section 13. In short: the tests are namespace simulations (substituted cgroup scope for traffic cases, simulated DNS/DHCP/SSH), the installer and units are not yet adapted to v2, `check-guard` still uses the UDP `sendto()` heuristic, and the live deployment gate (VirtualBox console recovery, real SSH continuity, timed rollback, explicit approval) is still open.
