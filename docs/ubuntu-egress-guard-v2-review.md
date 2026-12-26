@@ -99,3 +99,10 @@ This confirms that the supplied ruleset passed the local nftables check path on 
 ## Network namespace isolation check (2026-12-27)
 
 The user ran `sudo unshare --net` successfully. Inside the new namespace, only the loopback interface was present (initially DOWN), and `nft list ruleset` returned an empty ruleset. This confirms a disposable network-namespace test area is available. The namespace exited immediately after the command, so these observations did not alter the host namespace or its live firewall.
+
+
+## Isolated first-load/reload check (2026-12-27)
+
+Inside a disposable `unshare --net` namespace, the user tested the existing batch pattern (`table inet egress_guard`, `delete table inet egress_guard`, then recreate the table with an OUTPUT chain). Both reported nft command exit codes were 0, and the final listed table contained exactly one OUTPUT chain with the expected loopback accept and counter/drop rule.
+
+The terminal echo around the second heredoc appears visually garbled in the pasted transcript, so this is provisional evidence that the tested batch succeeded, not a full validation of the repository's complete ruleset or installer. Repeat-load behavior of the exact production file, malformed-batch atomicity, packet/counter behavior, cgroup runtime matching, and rollback remain untested. The namespace exited after the test; the live host firewall was not changed.
