@@ -94,3 +94,8 @@ The user ran the following read-only checks in the actual VirtualBox Ubuntu VM:
 A `sudo nft --check -f -` batch containing an `inet` OUTPUT chain, the proposed `socket cgroupv2 level 2 "system.slice/tailscaled.service"` expression, counters, and default-drop policy completed with no error output.
 
 This confirms that the supplied ruleset passed the local nftables check path on this target. It does **not** demonstrate packet filtering, counter behavior, cgroup socket matching at runtime, first-load/reload idempotency, rollback, or SSH continuity. No rules were loaded and no live firewall state was changed.
+
+
+## Network namespace isolation check (2026-12-27)
+
+The user ran `sudo unshare --net` successfully. Inside the new namespace, only the loopback interface was present (initially DOWN), and `nft list ruleset` returned an empty ruleset. This confirms a disposable network-namespace test area is available. The namespace exited immediately after the command, so these observations did not alter the host namespace or its live firewall.
