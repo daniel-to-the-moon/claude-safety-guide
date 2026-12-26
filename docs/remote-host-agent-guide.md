@@ -207,10 +207,12 @@ ssh claude-host '/etc/egress-guard/check-guard && curl -4fsS --max-time 10 https
 
 Claude Code、Tailscale 和防护都只装在虚拟机里。**不在 Windows 上登录或运行 Claude**，那里的流量不受保护。
 
+> **实际部署案例：** 仓库另有一份 [Windows 10 + VirtualBox + Ubuntu + Tailscale Exit Node 实际部署记录](windows-virtualbox-ubuntu-case.md)，记录了 Windows 宿主机也安装 Tailscale、通过 Tailnet SSH 管理 Ubuntu VM 的做法。该案例是路线 C 的一种管理通道变体，不是本节通用步骤的默认前提。Windows 宿主机加入 Tailnet 不会让 Windows 自身流量自动经过 VM 的 Exit Node，也不会让 VM 的出站防护覆盖 Windows。案例中的 IPv4 出口已验证，但 IPv6、完整 DNS 防泄漏和 Ubuntu 本机 Kill Switch 尚未验收。
+
 ### 不得影响 Windows 正常使用
 
 - 不清空或格式化任何磁盘，不改分区和启动项。虚拟机文件只放在使用者指定的盘（下面以 D 盘为例）。
-- 不在 Windows 上装 Tailscale 或 SSH 服务，不改它的网络、DNS、代理和防火墙。
+- 不在 Windows 上装 Tailscale 或 SSH 服务，不改它的网络、DNS、代理和防火墙。 若使用者明确需要从 Windows 宿主机通过 Tailnet 管理 VM，可另行安装 Tailscale；这只是管理通道，不会保护 Windows 自身流量，也不是本路线默认步骤。
 - 重启、开启 Windows 功能、改电源或 BIOS 设置前，都要先问人。
 
 ### C1. 只读检查（Windows 上的 agent）
@@ -266,6 +268,8 @@ Get-PhysicalDisk | Select-Object DeviceId,MediaType,Size,HealthStatus
 ### C3. 远程、防护和安装
 
 在虚拟机里按路线 A 执行，“主机”都指这台虚拟机：
+
+**注意防护脚本的适用边界：** 路线 A 第 4 步的 `sudo ./install.sh apply` 会修改 Ubuntu VM 本机出站防护；它不是 AWS Exit Node 的 FORWARD 规则。本案例尚未部署该本机 OUTPUT Kill Switch，因此不得把“Exit Node IPv4 可用”当作“VM 已有断线阻断”。若采用上述实际案例的 AWS Exit Node 架构，先阅读案例文档并逐项审查接口、DNS、IPv6、SSH 管理回路及 Tailscale 底层连接；未经适配和明确确认，不要直接运行 `install.sh apply`。不得清空或改动 Tailscale 自动管理的 `ts-*` 规则，也不得擅自修改 AWS 节点防火墙或启用 AWS IPv6 forwarding。
 
 1. 从第 2 步第 3 项开始：更新系统、安装软件、装 Tailscale 并选出口。
 2. 第 3 步配置 SSH。默认网络下，Mac 不能用局域网地址连虚拟机，所以 `HostName` 填**虚拟机的 Tailscale 地址**。Mac 也要由本人登录同一个 Tailscale 网络；Mac 不需要选出口节点。
