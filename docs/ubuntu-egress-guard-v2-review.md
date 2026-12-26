@@ -1,0 +1,82 @@
+# Ubuntu VM Egress Guard v2 — Compatibility Review
+
+## Scope and source of truth
+
+This review is based on read-only observations from the Windows 10 host's VirtualBox Ubuntu 24.04 VM. The Git repository's local working copy is on a separate Mac; Mac network settings are not deployment inputs.
+
+No firewall rules, systemd units, DNS settings, or AWS Exit Node configuration were changed during this review.
+
+## Observed deployment facts
+
+- The VM has `lo`, `enp0s3`, and `tailscale0` interfaces.
+- IPv4 and IPv6 policy-routing lookups select table 52 and `tailscale0`.
+- `tailscaled` runs as root in the cgroup-v2 path `/system.slice/tailscaled.service`.
+- `tailscaled` and SSH are active.
+- No independent `inet egress_guard` table is currently installed.
+- Existing filter rules are Tailscale/iptables-nft managed. The `ts-input` and `ts-forward` chains must not be flushed or rewritten.
+- A fresh DNS query was captured on `tailscale0` to the Tailscale resolver over IPv4 UDP/53. No DNS packet was observed on `enp0s3` during that capture. This proves only the observed test query, not every application's DNS behavior.
+- The test query used a deliberately non-existent name and therefore returned no A/AAAA records; that is not evidence of resolver failure.
+
+## Findings in the current implementation
+
+### 1. DNS allow-list does not match the VM's observed resolver
+
+`egress-guard.nft` allows DNS to `1.1.1.1` on `tailscale0`, then drops other DNS/DoT traffic on that interface. The VM's captured DNS request instead went to the Tailscale resolver. The current ordering would therefore reject the observed resolver traffic.
+
+The `tunnel-dns` helper also overwrites the Tailscale link DNS configuration with `1.1.1.1`, and sets every non-loopback/non-Tailscale link's DNS default-route flag to `no`. This is not a safe assumption for a VM whose active DNS routing is managed by Tailscale/systemd-resolved.
+
+### 2. Rollback does not restore all DNS state
+
+The helper changes default-route state on physical links, but rollback only calls `resolvectl revert tailscale0`. It does not record and restore each link's prior DNS servers, domains, and default-route state. A rollback must restore exact prior state or avoid changing it.
+
+### 3. UDP sendto is not a reliable DROP test
+
+`check-guard` treats a successful UDP `sendto()` as proof that the packet was not blocked. Netfilter DROP is normally silent, so local send success does not prove that a packet left the interface. Conversely, a route/address error is not proof of firewall enforcement.
+
+The test must use independent evidence, such as a dedicated nftables probe counter plus interface capture, and must distinguish route-unavailable from firewall-blocked.
+
+### 4. First-load and reload behavior require an actual nftables test
+
+The current ruleset declares and deletes the table in the same batch. Do not assume first-load behavior or nftables-version compatibility from inspection alone. Validate first install, repeat load, malformed batch atomicity, and rollback in a disposable Linux network namespace/VM with the target Ubuntu nftables version.
+
+### 5. Preserve Tailscale underlay access
+
+The observed cgroup-v2 path supports a narrowly scoped `tailscaled` socket-cgroup exception at level 2. Keep this exception limited to the exact service cgroup; do not permit all processes on `enp0s3`. Preserve Tailscale-managed `ts-*` chains.
+
+## v2 design requirements
+
+1. Use a separate `inet egress_guard` table and an OUTPUT base chain; do not edit or flush Tailscale-managed tables/chains.
+2. Permit loopback.
+3. Permit IPv4 traffic on `tailscale0` as required for the configured Exit Node and observed Tailscale DNS path.
+4. Permit only the `tailscaled` service cgroup to use the physical underlay, with the cgroup path verified at runtime.
+5. Keep ordinary application traffic off `enp0s3`; default-drop other output.
+6. Default-drop IPv6 until a separate, explicit IPv6 policy and test plan is approved. Do not claim that an IPv6 timeout proves leak protection.
+7. Do not overwrite systemd-resolved/Tailscale DNS settings. If a DNS setting must change, capture and restore the complete prior per-link state.
+8. Make install/reload idempotent and test the exact nftables syntax on Ubuntu 24.04's nftables version.
+9. Make rollback restore every changed file, unit, DNS setting, and enabled state. Verify both manual and timed rollback.
+10. Replace the UDP `sendto()` pass/fail test with observable packet-counter and interface-capture checks.
+11. Do not apply rules over the only SSH path. Require VirtualBox console access and a tested recovery path before any live test.
+12. Keep AWS Exit Node firewall, forwarding, services, and IPv6 settings out of scope.
+
+## Required isolated test matrix
+
+| Test | Expected result |
+|---|---|
+| First install with no guard table | Loads successfully |
+| Repeated load | Idempotent; no duplicate chains/rules |
+| Invalid ruleset batch | No partial/unsafe ruleset |
+| Ordinary IPv4 application bound to underlay | Counter proves drop; no packet on underlay |
+| Ordinary IPv4 application via Tailscale | Allowed through `tailscale0` |
+| Fresh DNS lookup using observed Tailscale resolver | DNS packet only on `tailscale0` |
+| tailscaled underlay control traffic | Allowed for the service cgroup only |
+| Ordinary process using underlay | Dropped |
+| IPv6 application traffic | Dropped under the initial IPv6-deny policy |
+| SSH over Tailscale | Existing session and a new session remain usable |
+| tailscaled restart | Underlay exception is restored before daemon traffic |
+| Manual rollback | Original state restored |
+| Timed rollback | Original state restored after timeout |
+| Reboot after confirm | Guard loads before ordinary network traffic |
+
+## Current status
+
+This is a compatibility review and test specification, not an implementation or deployment approval. No live firewall changes have been made. The next code change must address DNS handling, exact-state rollback, nftables first-load/reload semantics, and observable DROP verification before a live VM trial is considered.
