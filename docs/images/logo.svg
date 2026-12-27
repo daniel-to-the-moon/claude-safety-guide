@@ -1,19 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="CC Cabin logo">
   <title>CC Cabin</title>
-  <!-- 玻璃座舱罩内的 Clawd 式像素章鱼 + 九键预检点 -->
-  <path d="M22 158a78 78 0 0 1 156 0Z" fill="#bae6fd" opacity=".55"/>
-  <path d="M22 158a78 78 0 0 1 156 0" fill="none" stroke="#0369a1" stroke-width="8"/>
-  <path d="M52 96a58 58 0 0 1 34-34" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" opacity=".8"/>
-  <g transform="translate(38,58) scale(.62)" fill="#d97757">
+  <!-- 舷窗里的 Clawd 式像素章鱼 -->
+  <rect width="200" height="200" rx="28" fill="#0c4a6e"/>
+  <rect x="42" y="14" width="116" height="172" rx="58" fill="#e0f2fe"/>
+  <rect x="42" y="14" width="116" height="172" rx="58" fill="none" stroke="#f0f9ff" stroke-width="10"/>
+  <g transform="translate(34,44) scale(.66)" fill="#d97757">
     <rect x="34" y="46" width="132" height="86"/>
     <rect x="18" y="78" width="16" height="34"/><rect x="166" y="78" width="16" height="34"/>
     <rect x="46" y="132" width="20" height="20"/><rect x="74" y="132" width="20" height="20"/>
     <rect x="106" y="132" width="20" height="20"/><rect x="134" y="132" width="20" height="20"/>
-    <rect x="56" y="66" width="18" height="18" fill="#1c1917"/><rect x="126" y="66" width="18" height="18" fill="#1c1917"/>
+    <rect x="56" y="66" width="18" height="18" fill="#0c4a6e"/><rect x="126" y="66" width="18" height="18" fill="#0c4a6e"/>
   </g>
-  <rect x="12" y="156" width="176" height="18" rx="9" fill="#292524"/>
-  <g fill="#0369a1">
-    <circle cx="150" cy="124" r="5"/><circle cx="166" cy="124" r="5"/><circle cx="182" cy="124" r="5"/>
-    <circle cx="150" cy="140" r="5"/><circle cx="166" cy="140" r="5"/><circle cx="182" cy="140" r="5"/>
-  </g>
+  <path d="M58 150q42-18 84 0v22a58 58 0 0 1-84 0Z" fill="#7dd3fc"/>
 </svg>
