@@ -1,0 +1,97 @@
+#!/bin/bash
+# 用法（root）：
+#   gatewayctl install             安装配置和服务，不启动
+#   gatewayctl set-key 团队        录入或更换团队的 Anthropic key（隐藏输入）
+#   gatewayctl add-user 团队/用户  生成个人令牌，只显示这一次
+#   gatewayctl remove-user 团队/用户
+#   gatewayctl list                列出用户和已配置 key 的团队，不显示令牌
+#   gatewayctl check               检查服务、监听地址和鉴权，不调用 Anthropic
+set -euo pipefail
+umask 077
+root="${GATEWAY_ROOT:-}"   # 仅供测试
+dir="$root/etc/claude-gateway"
+port=8787
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+stop() { printf '停止：%s\n' "$1" >&2; exit 1; }
+[[ -n $root || $EUID -eq 0 ]] || stop '需要 root'
+
+reload() {
+  [[ -z $root ]] || return 0
+  systemctl is-active --quiet claude-gateway || return 0
+  nginx -t -q -c "$dir/nginx.conf" || stop '配置检查未通过，运行中的网关仍使用旧配置'
+  systemctl reload claude-gateway
+}
+# 删除 map 文件中第 $2 列（带引号）等于 $3 的行，再追加 $4（可为空）
+replace_line() {
+  local tmp; tmp="$(mktemp "$dir/.tmp.XXXXXX")"
+  awk -v col="$2" -v want="\"$3\"" '{ v = $0; if (col == "last") { sub(/;$/, "", v); n = split(v, a, " "); v = a[n] } else { split(v, a, " "); v = a[1] } if (v != want) print }' "$1" > "$tmp"
+  [[ -z $4 ]] || printf '%s\n' "$4" >> "$tmp"
+  mv "$tmp" "$1"
+}
+valid_team() { [[ $1 =~ ^[a-z0-9-]+$ ]] || stop '团队名只能用小写字母、数字和 -'; }
+valid_user() { [[ $1 =~ ^[a-z0-9-]+/[a-z0-9._-]+$ ]] || stop '用户格式是 团队/用户，只用小写字母、数字和 . _ -'; }
+has_user() { grep -qF " \"$1\";" "$dir/tokens.map"; }
+
+case "${1:-}" in
+  install)
+    if [[ -z $root ]]; then
+      for tool in nginx tailscale openssl curl; do command -v "$tool" >/dev/null || stop "缺少 $tool"; done
+      systemctl is-active --quiet egress-guard || stop 'egress-guard 没有运行'
+    fi
+    ip="${GATEWAY_IP:-$(tailscale ip -4)}"
+    [[ $ip =~ ^100\.[0-9.]+$ ]] || stop '没有取得 Tailscale IPv4 地址'
+    install -d -m 700 "$dir"
+    install -m 600 "$here/nginx.conf" "$dir/nginx.conf"
+    printf 'listen %s:%s;\n' "$ip" "$port" > "$dir/listen.conf"
+    touch "$dir/tokens.map" "$dir/keys.map"
+    install -D -m 644 "$here/claude-gateway.service" "$root/etc/systemd/system/claude-gateway.service"
+    install -D -m 644 "$here/logrotate.conf" "$root/etc/logrotate.d/claude-gateway"
+    install -D -m 755 "$here/gatewayctl" "$root/usr/local/sbin/gatewayctl"
+    if [[ -z $root ]]; then
+      install -d -m 750 /run/claude-gateway /var/log/claude-gateway
+      nginx -t -c "$dir/nginx.conf"
+      systemctl daemon-reload
+    fi
+    printf '已安装，监听地址 %s:%s。下一步：set-key、add-user，然后启动服务。\n' "$ip" "$port"
+    ;;
+  set-key)
+    team="${2:-}"; valid_team "$team"
+    read -rsp "粘贴 $team 的 Anthropic API key（不显示）：" key; printf '\n'
+    [[ $key =~ ^sk-ant-[a-z]+[0-9]*-[A-Za-z0-9_-]+$ && ! $key =~ ^sk-ant-(oat|ort|admin) ]] || stop '不是可用的 Claude API key。订阅登录令牌（sk-ant-oat）和 Admin key 都不能用在这里'
+    replace_line "$dir/keys.map" first "$team" "\"$team\" \"$key\";"
+    reload
+    printf '已保存 %s 的 key。\n' "$team"
+    ;;
+  add-user)
+    user="${2:-}"; valid_user "$user"
+    has_user "$user" && stop '用户已存在；要更换令牌，先 remove-user'
+    grep -q "^\"${user%%/*}\" " "$dir/keys.map" || stop "团队 ${user%%/*} 还没有 key，先运行 set-key"
+    token="cgw_$(openssl rand -hex 32)"
+    printf '"Bearer %s" "%s";\n' "$token" "$user" >> "$dir/tokens.map"
+    reload
+    printf '%s 的令牌（只显示这一次，请用密码管理器发送）：\n%s\n' "$user" "$token"
+    ;;
+  remove-user)
+    user="${2:-}"; valid_user "$user"
+    has_user "$user" || stop '没有这个用户'
+    replace_line "$dir/tokens.map" last "$user" ''
+    reload
+    printf '已撤销 %s。\n' "$user"
+    ;;
+  list)
+    printf '用户：\n';          sed -nE 's/.* "([^"]+)";$/  \1/p' "$dir/tokens.map"
+    printf '已配置 key 的团队：\n'; sed -nE 's/^"([^"]+)" .*/  \1/p' "$dir/keys.map"
+    ;;
+  check)
+    addr="$(sed -nE 's/^listen (.*);$/\1/p' "$dir/listen.conf")"
+    nginx -t -q -c "$dir/nginx.conf"
+    systemctl is-active --quiet claude-gateway || stop '服务没有运行，查看 journalctl -u claude-gateway'
+    listeners="$(ss -Hltn "sport = :$port" | awk '{print $4}' | sort -u)"
+    [[ $listeners == "$addr" ]] || stop "监听地址不符：$listeners"
+    [[ $(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "http://$addr/healthz") == 200 ]] || stop '健康检查失败'
+    code="$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' -X POST -d '{}' "http://$addr/v1/messages")"
+    [[ $code == 401 ]] || stop "没有令牌的请求应返回 401，实际是 $code"
+    printf '通过：只监听 %s，没有令牌会被拒绝。\n' "$addr"
+    ;;
+  *) sed -n '2,9p' "$0"; exit 1 ;;
+esac
