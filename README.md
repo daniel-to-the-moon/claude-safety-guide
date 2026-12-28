@@ -15,6 +15,8 @@
 
 ## 快速演示
 
+[CC Cabin 竖屏视频](examples/cc-cabin-video/README.md) 提供配套脚本、动画源码和 v3 成片。
+
 [![点击查看演示视频：双击启动器，连接虚拟机，Claude Code 进入 auto 模式，期间会先过一次 Claude Code 自带的「信任此目录」确认](docs/demo/demo-thumbnail.png)](docs/demo/claude-code-vm-demo.mp4)
 
 一段约 23 秒的真实录屏节选（点击图片用 GitHub 自带播放器查看），已遮盖出口 IP、主机名和桌面上的个人文件夹，只保留启动流程本身。图里的「Quick safety check」是 Claude Code 自带的信任目录确认，不是本仓库写的功能。

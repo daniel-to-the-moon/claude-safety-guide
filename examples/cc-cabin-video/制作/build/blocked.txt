@@ -1,0 +1,11 @@
+前提：使用者本人实际位于 Claude 支持地区。本工具只在启动前按预期配置做一次检查，不代表运行期隔离；不用于、也不能绕过服务条款或地区限制。
+[ok] host-key: 已固定主机密钥
+[ok] vm: VM 正在运行
+[ok] ssh: SSH 连接正常
+[ok] mounts: 没有宿主共享目录
+[ok] protection: 网络保护服务在运行（自报状态，不等于数据面证明）
+[ok] tailscale: 已选中预期出口节点
+[blocked] ipv4-exit: IPv4 出口与预期不符
+launch blocked
+EXIT_CODE=1
+LAUNCHED=[]

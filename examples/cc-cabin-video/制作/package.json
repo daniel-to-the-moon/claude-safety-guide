@@ -1,0 +1,12 @@
+{
+  "name": "cc-cabin-video",
+  "version": "3.0.0",
+  "private": true,
+  "scripts": {
+    "prepare": "node tools/install-assets.js"
+  },
+  "dependencies": {
+    "gsap": "3.15.1",
+    "playwright-core": "^1.58.0"
+  }
+}

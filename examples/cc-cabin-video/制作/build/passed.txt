@@ -1,0 +1,13 @@
+前提：使用者本人实际位于 Claude 支持地区。本工具只在启动前按预期配置做一次检查，不代表运行期隔离；不用于、也不能绕过服务条款或地区限制。
+[ok] host-key: 已固定主机密钥
+[ok] vm: VM 正在运行
+[ok] ssh: SSH 连接正常
+[ok] mounts: 没有宿主共享目录
+[ok] protection: 网络保护服务在运行（自报状态，不等于数据面证明）
+[ok] tailscale: 已选中预期出口节点
+[ok] ipv4-exit: 两个独立查询的 IPv4 出口均与预期一致
+[ok] ipv6-exit: IPv6 无法建立连接（视为已阻断）
+[ok] claude: VM 内已安装 Claude Code
+以上是启动时快照，不是运行期强制保护。DNS、断线不回落和数据面默认阻断须由 VM 内防火墙保证，并按验收清单单独实测。
+preflight passed; not launching (check mode)
+EXIT_CODE=0
