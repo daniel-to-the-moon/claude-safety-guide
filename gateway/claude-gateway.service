@@ -1,0 +1,26 @@
+[Unit]
+Description=Claude Code gateway (nginx)
+# 防护没有运行就不启动；防护服务停止时，网关也会停止。
+Requires=egress-guard.service
+After=network-online.target tailscaled.service egress-guard.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+RuntimeDirectory=claude-gateway
+LogsDirectory=claude-gateway
+LogsDirectoryMode=0750
+ExecStartPre=/etc/egress-guard/check-guard
+ExecStart=/usr/sbin/nginx -c /etc/claude-gateway/nginx.conf -g 'daemon off;'
+ExecReload=/usr/sbin/nginx -c /etc/claude-gateway/nginx.conf -s reload
+# 开机时 Tailscale 地址可能还没就绪，失败后重试。
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
